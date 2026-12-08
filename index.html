@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cadastro de Processos</title>
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px "Segoe UI", system-ui, sans-serif; background: #f3f5f9; color: #1b2430; }
+  header { background: #1f4e8c; color: #fff; padding: 10px 14px 0; position: sticky; top: 0; z-index: 1; }
+  header h1 { margin: 0 0 8px; font-size: 16px; }
+  nav button { background: none; border: 0; color: #cfe0f7; padding: 8px 12px; font: inherit; cursor: pointer; border-bottom: 3px solid transparent; }
+  nav button.ativa { color: #fff; border-color: #fff; font-weight: 600; }
+  main { padding: 12px 14px; }
+  label { display: block; font-size: 12px; font-weight: 600; margin: 8px 0 3px; color: #44546a; }
+  input, select { width: 100%; padding: 8px; font: inherit; border: 1px solid #c3ccda; border-radius: 6px; background: #fff; }
+  input:focus, select:focus, button:focus-visible { outline: 2px solid #2f7de1; outline-offset: 1px; }
+  .dupla { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .principal { background: #1f6fd0; color: #fff; border: 0; border-radius: 6px; padding: 10px; font: inherit; font-weight: 600; cursor: pointer; }
+  .secundario { background: #fff; color: #1f4e8c; border: 1px solid #c3ccda; border-radius: 6px; padding: 10px; font: inherit; cursor: pointer; }
+  .acoes { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; margin-top: 14px; }
+  button:disabled { opacity: .5; cursor: wait; }
+  #aviso { margin: 0 14px; padding: 8px 10px; border-radius: 6px; margin-top: 10px; }
+  #aviso:empty { display: none; }
+  #aviso.ok { background: #dff3e3; color: #14602a; }
+  #aviso.erro { background: #fde3e1; color: #8f1d14; }
+  .cartao { background: #fff; border: 1px solid #dde3ec; border-radius: 8px; padding: 10px; margin-top: 8px; cursor: pointer; width: 100%; text-align: left; font: inherit; color: inherit; display: block; }
+  .cartao:hover { border-color: #2f7de1; }
+  .linha { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+  .placa { font-weight: 700; font-size: 15px; }
+  .selo { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 99px; background: #ffeb9c; color: #8a5a00; white-space: nowrap; }
+  .selo.fim { background: #dff3e3; color: #14602a; }
+  .mini { font-size: 12px; color: #66758a; margin-top: 2px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Cadastro de Processos</h1>
+  <nav>
+    <button id="abaForm" class="ativa">Cadastro</button>
+    <button id="abaLista">Consulta</button>
+  </nav>
+</header>
+<div id="aviso" role="status"></div>
+<main>
+  <form id="form" autocomplete="off">
+    <div id="titulo" class="mini">Novo processo</div>
+    <div class="dupla">
+      <div><label for="atendimento">Atendimento</label><input id="atendimento" required inputmode="numeric"></div>
+      <div><label for="placa">Placa</label><input id="placa" required maxlength="8"></div>
+    </div>
+    <label for="chassi">Chassi</label><input id="chassi" required maxlength="17">
+    <label for="cliente">Cliente</label><input id="cliente" required list="clientes"><datalist id="clientes"></datalist>
+    <label for="tipo">Tipo de processo</label><select id="tipo" required></select>
+    <div class="dupla">
+      <div><label for="status">Status</label><select id="status" required></select></div>
+      <div><label for="loja">Loja</label><input id="loja" required list="lojas"><datalist id="lojas"></datalist></div>
+    </div>
+    <div class="acoes">
+      <button class="principal" id="salvar">Salvar</button>
+      <button type="button" class="secundario" id="limpar">Limpar</button>
+    </div>
+  </form>
+
+  <section id="consulta" hidden>
+    <input id="busca" type="search" placeholder="Buscar placa, atendimento, chassi ou cliente" aria-label="Buscar">
+    <div class="dupla" style="margin-top:8px">
+      <select id="fStatus" aria-label="Filtrar por status"></select>
+      <select id="fLoja" aria-label="Filtrar por loja"></select>
+    </div>
+    <div class="linha" style="margin-top:8px"><span id="total" class="mini"></span><button class="secundario" id="atualizar" style="padding:4px 10px">Atualizar</button></div>
+    <div id="lista"></div>
+  </section>
+</main>
+
+<script>
+const MESES = ["JANEIRO","FEVEREIRO","MARÇO","ABRIL","MAIO","JUNHO","JULHO","AGOSTO","SETEMBRO","OUTUBRO","NOVEMBRO","DEZEMBRO"];
+const CAMPOS = ["atendimento","placa","chassi","cliente","tipo","status","loja"]; // colunas B a H
+const TIPOS = ["INTENÇÃO DE VENDA","INTENÇÃO VENDA REPASSE","CONVERSAO CRV","TRANSFERENCIA",
+  "INCLUSÃO DE GRAVAME","BAIXA DE GRAVAME","BAIXA DE GRAVAME TRIBUTARIO","REEMISÃO CRV","GRAVAR/SUBSTITUIR MOTOR"];
+const STATUS = ["ANDAMENTO DETRAN","FINALIZADO DETRAN"];
+const MAXIMO = 5000; // ponytail: linhas lidas por mês; aumentar se um mês passar disso
+
+const $ = id => document.getElementById(id);
+let registros = [];
+let editando = null; // registro como estava quando foi aberto
+
+/* ---------- planilha ---------- */
+const ehMes = nome => MESES.includes(nome.trim().toUpperCase());
+// Data de Brasília, independente do fuso do computador.
+const mesAtual = () => MESES[new Date(Date.now() - 3 * 3600000).getUTCMonth()];
+
+async function lerMeses(ctx) {
+  const abas = ctx.workbook.worksheets;
+  abas.load("items/name");
+  await ctx.sync();
+  const meses = abas.items.filter(a => ehMes(a.name))
+    .map(aba => ({ aba, faixa: aba.getRange(`B2:H${MAXIMO}`).load("text") }));
+  await ctx.sync();
+  return meses.map(m => ({ aba: m.aba, linhas: m.faixa.text }));
+}
+
+const extrair = meses => meses.flatMap(m => m.linhas.map((l, i) => {
+  const r = { mes: m.aba.name, linha: i + 2 };
+  CAMPOS.forEach((c, k) => r[c] = l[k].trim());
+  return r;
+}).filter(r => r.atendimento || r.placa));
+
+async function gravar(dados, original) {
+  return Excel.run(async ctx => {
+    // Relê na hora de gravar: outra pessoa pode ter mexido na planilha.
+    const meses = await lerMeses(ctx);
+    const todos = extrair(meses);
+    let atual = null;
+    if (original) {
+      atual = todos.find(r => r.mes === original.mes && CAMPOS.every(c => r[c] === original[c]));
+      if (!atual) throw new Error("Este processo foi alterado por outra pessoa. Abra-o de novo pela Consulta.");
+    }
+    const repetido = todos.find(r => r.atendimento === dados.atendimento &&
+      !(atual && r.mes === atual.mes && r.linha === atual.linha));
+    if (repetido) throw new Error(`Atendimento ${dados.atendimento} já cadastrado em ${repetido.mes}.`);
+
+    let aba, linha;
+    if (atual) {
+      aba = meses.find(m => m.aba.name === atual.mes).aba;
+      linha = atual.linha;
+    } else {
+      const mes = mesAtual();
+      let alvo = meses.find(m => m.aba.name.trim().toUpperCase() === mes);
+      if (!alvo) {
+        if (!meses.length) throw new Error("Não achei nenhuma aba de mês (ex.: DEZEMBRO).");
+        // Mês novo: copia o layout da última aba de mês e apaga os dados.
+        const nova = meses[meses.length - 1].aba.copy("End");
+        nova.name = mes;
+        await ctx.sync();
+        nova.autoFilter.load("enabled");
+        await ctx.sync();
+        if (nova.autoFilter.enabled) nova.autoFilter.clearCriteria();
+        nova.getRange(`A2:I${MAXIMO}`).clear("Contents");
+        alvo = { aba: nova, linhas: [] };
+      }
+      aba = alvo.aba;
+      linha = 2;
+      alvo.linhas.forEach((l, i) => { if (l.some(v => v.trim())) linha = i + 3; });
+    }
+    const valores = CAMPOS.map(c => c === "atendimento" && /^\d{1,15}$/.test(dados[c]) ? Number(dados[c]) : dados[c]);
+    aba.getRange(`B${linha}:H${linha}`).values = [valores];
+    aba.load("name");
+    await ctx.sync();
+    return aba.name;
+  });
+}
+
+/* ---------- tela ---------- */
+function avisar(texto, tipo = "ok") {
+  $("aviso").textContent = texto;
+  $("aviso").className = tipo;
+}
+
+function opcoes(id, fixos, campo, vazio) {
+  const sel = $(id), atual = sel.value;
+  const itens = [...new Set([...fixos, ...registros.map(r => r[campo]).filter(Boolean)])];
+  sel.replaceChildren(new Option(vazio, ""), ...itens.map(v => new Option(v, v)));
+  sel.value = atual;
+}
+
+function preencherListas() {
+  opcoes("tipo", TIPOS, "tipo", "Selecione");
+  opcoes("status", STATUS, "status", "Selecione");
+  $("lojas").replaceChildren(...[...new Set(registros.map(r => r.loja).filter(Boolean))].map(v => new Option(v)));
+  opcoes("fStatus", STATUS, "status", "Todos os status");
+  opcoes("fLoja", [], "loja", "Todas as lojas");
+  $("clientes").replaceChildren(...[...new Set(registros.map(r => r.cliente))].map(v => new Option(v)));
+}
+
+function elemento(tag, classe, texto) {
+  const e = document.createElement(tag);
+  e.className = classe;
+  if (texto) e.textContent = texto; // textContent: dado da planilha nunca vira HTML
+  return e;
+}
+
+function desenharLista() {
+  const termo = $("busca").value.trim().toUpperCase();
+  const status = $("fStatus").value, loja = $("fLoja").value;
+  // Buscando por texto, o filtro de status é ignorado para achar também os finalizados.
+  const achados = registros.filter(r =>
+    (termo ? [r.placa, r.atendimento, r.chassi, r.cliente].some(v => v.toUpperCase().includes(termo))
+           : !status || r.status === status) &&
+    (!loja || r.loja === loja)).reverse();
+  $("total").textContent = `${achados.length} processo(s)` + (achados.length > 100 ? ", mostrando 100" : "");
+  $("lista").replaceChildren(...achados.slice(0, 100).map(r => {
+    const cartao = elemento("button", "cartao");
+    cartao.type = "button";
+    const topo = elemento("div", "linha");
+    topo.append(elemento("span", "placa", r.placa),
+      elemento("span", r.status.startsWith("FINALIZADO") ? "selo fim" : "selo", r.status));
+    cartao.append(topo, elemento("div", "", r.cliente),
+      elemento("div", "mini", `${r.atendimento} · ${r.tipo}`),
+      elemento("div", "mini", `${r.loja} · ${r.mes}`));
+    cartao.onclick = () => abrir(r);
+    return cartao;
+  }));
+}
+
+function mostrar(consulta) {
+  $("form").hidden = consulta;
+  $("consulta").hidden = !consulta;
+  $("abaForm").classList.toggle("ativa", !consulta);
+  $("abaLista").classList.toggle("ativa", consulta);
+}
+
+function novo() {
+  editando = null;
+  $("form").reset();
+  $("status").value = "ANDAMENTO DETRAN";
+  $("titulo").textContent = `Novo processo (vai para ${mesAtual()})`;
+  $("salvar").textContent = "Salvar";
+}
+
+function abrir(r) {
+  editando = r;
+  CAMPOS.forEach(c => $(c).value = r[c]);
+  $("titulo").textContent = `Alterando o atendimento ${r.atendimento} (${r.mes})`;
+  $("salvar").textContent = "Salvar alteração";
+  avisar("");
+  mostrar(false);
+}
+
+async function carregar() {
+  try {
+    registros = await Excel.run(async ctx => extrair(await lerMeses(ctx)));
+    preencherListas();
+    desenharLista();
+  } catch (e) {
+    avisar("Não consegui ler a planilha: " + e.message, "erro");
+  }
+}
+
+$("form").onsubmit = async ev => {
+  ev.preventDefault();
+  const dados = {};
+  CAMPOS.forEach(c => dados[c] = $(c).value.trim());
+  dados.placa = dados.placa.toUpperCase();
+  dados.chassi = dados.chassi.toUpperCase();
+  dados.loja = dados.loja.toUpperCase();
+  const invalido = CAMPOS.find(c => !dados[c] || /^[=+\-@]/.test(dados[c]));
+  if (invalido) return avisar(`Confira o campo ${invalido}.`, "erro");
+  $("salvar").disabled = true;
+  try {
+    const mes = await gravar(dados, editando);
+    avisar(`Atendimento ${dados.atendimento} ${editando ? "atualizado" : "incluído"} em ${mes}.`);
+    novo();
+    await carregar();
+    $("atendimento").focus();
+  } catch (e) {
+    avisar(e.message, "erro");
+  } finally {
+    $("salvar").disabled = false;
+  }
+};
+$("limpar").onclick = () => { novo(); avisar(""); };
+$("abaForm").onclick = () => mostrar(false);
+$("abaLista").onclick = () => { mostrar(true); avisar(""); carregar(); };
+$("atualizar").onclick = carregar;
+$("busca").oninput = $("fStatus").onchange = $("fLoja").onchange = desenharLista;
+
+async function iniciar() {
+  await carregar();
+  novo();
+  $("fStatus").value = "ANDAMENTO DETRAN";
+  desenharLista();
+}
+
+if (window.Office) {
+  Office.onReady(info => {
+    if (info.host) return iniciar();
+    const demo = document.createElement("script"); // fora do Excel: dados fictícios
+    demo.src = "demo.js";
+    demo.onload = iniciar;
+    document.body.append(demo);
+  });
+}
+</script>
+</body>
+</html>

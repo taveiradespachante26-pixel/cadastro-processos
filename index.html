@@ -52,7 +52,7 @@
   .cheia .cartao:hover { background: #eef4fd; }
   .cheia .cartao .linha { display: contents; }
   .cheia .cartao .selo { justify-self: start; }
-  .cheia #lista { max-height: calc(100vh - 340px); overflow-y: auto; }
+  .cheia #lista { max-height: calc(100vh - 430px); overflow-y: auto; }
 </style>
 </head>
 <body>
@@ -75,8 +75,9 @@
     <div id="titulo" class="mini">Novo processo</div>
     <div class="dupla">
       <div><label for="atendimento">Atendimento</label><input id="atendimento" required inputmode="numeric"></div>
-      <div><label for="placa">Placa</label><input id="placa" required maxlength="8"></div>
+      <div><label for="placa">Placa</label><input id="placa" required maxlength="7"></div>
     </div>
+    <label for="idUnico">Id Único Auto (opcional)</label><input id="idUnico" inputmode="numeric" maxlength="15">
     <label for="chassi">Chassi</label><input id="chassi" required maxlength="17">
     <label for="cliente">Cliente</label><input id="cliente" required list="clientes"><datalist id="clientes"></datalist>
     <label for="tipo">Tipo de processo</label><select id="tipo" required></select>
@@ -90,6 +91,7 @@
 
   <section id="consulta" hidden>
     <input id="busca" type="search" placeholder="Buscar placa, atendimento, chassi ou cliente" aria-label="Buscar">
+    <select id="fMes" aria-label="Mês" style="margin-top:8px"></select>
     <div class="dupla" style="margin-top:8px">
       <select id="fStatus" aria-label="Filtrar por status"></select>
       <select id="fLoja" aria-label="Filtrar por loja"></select>
@@ -102,7 +104,7 @@
 
 <script>
 const MESES = ["JANEIRO","FEVEREIRO","MARÇO","ABRIL","MAIO","JUNHO","JULHO","AGOSTO","SETEMBRO","OUTUBRO","NOVEMBRO","DEZEMBRO"];
-const CAMPOS = ["atendimento","placa","chassi","cliente","tipo","status","loja"]; // colunas B a H
+const CAMPOS = ["idUnico","atendimento","placa","chassi","cliente","tipo","status","loja"]; // colunas A a H
 const TIPOS = ["INTENÇÃO DE VENDA","INTENÇÃO VENDA REPASSE","CONVERSAO CRV","TRANSFERENCIA",
   "INCLUSÃO DE GRAVAME","BAIXA DE GRAVAME","BAIXA DE GRAVAME TRIBUTARIO","REEMISÃO CRV","GRAVAR/SUBSTITUIR MOTOR"];
 const STATUS = ["ANDAMENTO DETRAN","FINALIZADO DETRAN"];
@@ -123,7 +125,7 @@ async function lerMeses(ctx) {
   abas.load("items/name");
   await ctx.sync();
   const meses = abas.items.filter(a => ehMes(a.name))
-    .map(aba => ({ aba, faixa: aba.getRange(`B2:H${MAXIMO}`).load("text") }));
+    .map(aba => ({ aba, faixa: aba.getRange(`A2:H${MAXIMO}`).load("text") }));
   await ctx.sync();
   return meses.map(m => ({ aba: m.aba, linhas: m.faixa.text }));
 }
@@ -183,10 +185,10 @@ async function gravar(dados, original) {
       }
       aba = alvo.aba;
       linha = 2;
-      alvo.linhas.forEach((l, i) => { if (l.some(v => v.trim())) linha = i + 3; });
+      alvo.linhas.forEach((l, i) => { if (l.slice(1).some(v => v.trim())) linha = i + 3; });
     }
-    const valores = CAMPOS.map(c => c === "atendimento" && /^\d{1,15}$/.test(dados[c]) ? Number(dados[c]) : dados[c]);
-    aba.getRange(`B${linha}:H${linha}`).values = [valores];
+    const valores = CAMPOS.map(c => (c === "atendimento" || c === "idUnico") && /^\d{1,15}$/.test(dados[c]) ? Number(dados[c]) : dados[c]);
+    aba.getRange(`A${linha}:H${linha}`).values = [valores];
     aba.load("name");
     await ctx.sync();
     return aba.name;
@@ -207,6 +209,10 @@ function opcoes(id, fixos, campo, vazio) {
 }
 
 function preencherListas() {
+  const sel = $("fMes"), escolhido = sel.options.length ? sel.value : mesAtual();
+  const meses = [...new Set([mesAtual(), ...registros.map(r => r.mes.trim().toUpperCase())])];
+  sel.replaceChildren(...meses.map(m => new Option(m, m)), new Option("Todos os meses", ""));
+  sel.value = escolhido;
   opcoes("tipo", [...TIPOS, ...extras[0]], "tipo", "Selecione");
   opcoes("status", [...STATUS, ...extras[1]], "status", "Selecione");
   $("lojas").replaceChildren(...[...new Set([...extras[2], ...registros.map(r => r.loja).filter(Boolean)])].map(v => new Option(v)));
@@ -223,15 +229,17 @@ function elemento(tag, classe, texto) {
 }
 
 function desenharLista() {
-  const quantos = s => registros.filter(r => r.status === s).length;
+  const mes = $("fMes").value; // vazio = todos os meses
+  const doMes = registros.filter(r => !mes || r.mes.trim().toUpperCase() === mes);
+  const quantos = s => doMes.filter(r => r.status === s).length;
   $("nAndamento").textContent = quantos("ANDAMENTO DETRAN");
   $("nFinalizado").textContent = quantos("FINALIZADO DETRAN");
-  $("nTotal").textContent = registros.length;
+  $("nTotal").textContent = doMes.length;
   const termo = $("busca").value.trim().toUpperCase();
   const status = $("fStatus").value, loja = $("fLoja").value;
   // Buscando por texto, o filtro de status é ignorado para achar também os finalizados.
-  const achados = registros.filter(r =>
-    (termo ? [r.placa, r.atendimento, r.chassi, r.cliente].some(v => v.toUpperCase().includes(termo))
+  const achados = doMes.filter(r =>
+    (termo ? [r.placa, r.atendimento, r.chassi, r.cliente, r.idUnico].some(v => v.toUpperCase().includes(termo))
            : !status || r.status === status) &&
     (!loja || r.loja === loja)).reverse();
   $("total").textContent = `${achados.length} processo(s)` + (achados.length > 100 ? ", mostrando 100" : "");
@@ -283,6 +291,22 @@ async function carregar() {
   }
 }
 
+// Enquanto digita, descarta o que o campo não aceita.
+const PERMITIDO = { atendimento: /[^0-9]/g, idUnico: /[^0-9]/g, placa: /[^A-Z0-9]/g, chassi: /[^A-Z0-9]/g };
+Object.entries(PERMITIDO).forEach(([id, fora]) =>
+  $(id).addEventListener("input", () => $(id).value = $(id).value.toUpperCase().replace(fora, "")));
+
+function conferir(d) {
+  if (!/^\d+$/.test(d.atendimento)) return "Atendimento aceita apenas números.";
+  if (!/^\d*$/.test(d.idUnico)) return "Id Único Auto aceita apenas números.";
+  if (!/^[A-Z]{3}\d[A-Z0-9]\d{2}$/.test(d.placa)) return "Placa inválida. Use ABC1234 ou ABC1D23.";
+  if (!/^[A-Z0-9]{17}$/.test(d.chassi)) return "O chassi precisa ter 17 letras e números.";
+  const falta = CAMPOS.find(c => c !== "idUnico" && !d[c]);
+  if (falta) return `Preencha o campo ${falta}.`;
+  const formula = CAMPOS.find(c => /^[=+\-@]/.test(d[c]));
+  return formula ? `O campo ${formula} não pode começar com = + - @.` : "";
+}
+
 $("form").onsubmit = async ev => {
   ev.preventDefault();
   const dados = {};
@@ -290,8 +314,8 @@ $("form").onsubmit = async ev => {
   dados.placa = dados.placa.toUpperCase();
   dados.chassi = dados.chassi.toUpperCase();
   dados.loja = dados.loja.toUpperCase();
-  const invalido = CAMPOS.find(c => !dados[c] || /^[=+\-@]/.test(dados[c]));
-  if (invalido) return avisar(`Confira o campo ${invalido}.`, "erro");
+  const problema = conferir(dados);
+  if (problema) return avisar(problema, "erro");
   $("salvar").disabled = true;
   try {
     const mes = await ponte.gravar(dados, editando);
@@ -309,7 +333,7 @@ $("limpar").onclick = () => { novo(); avisar(""); };
 $("abaForm").onclick = () => mostrar(false);
 $("abaLista").onclick = () => { mostrar(true); avisar(""); carregar(); };
 $("atualizar").onclick = carregar;
-$("busca").oninput = $("fStatus").onchange = $("fLoja").onchange = desenharLista;
+$("busca").oninput = $("fStatus").onchange = $("fLoja").onchange = $("fMes").onchange = desenharLista;
 
 async function iniciar() {
   await carregar();

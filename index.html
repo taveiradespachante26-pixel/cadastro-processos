@@ -110,6 +110,7 @@ const MAXIMO = 5000; // ponytail: linhas lidas por mês; aumentar se um mês pas
 
 const $ = id => document.getElementById(id);
 let registros = [];
+let extras = [[], [], []]; // aba LISTAS: tipos, status, lojas
 let editando = null; // registro como estava quando foi aberto
 
 /* ---------- planilha ---------- */
@@ -133,7 +134,19 @@ const extrair = meses => meses.flatMap(m => m.linhas.map((l, i) => {
   return r;
 }).filter(r => r.atendimento || r.placa));
 
-const lerRegistros = () => Excel.run(async ctx => extrair(await lerMeses(ctx)));
+const lerDados = () => Excel.run(async ctx => {
+  const registros = extrair(await lerMeses(ctx));
+  const abas = ctx.workbook.worksheets; // já carregadas pelo lerMeses
+  const aba = abas.items.find(a => a.name.trim().toUpperCase() === "LISTAS");
+  let linhas = [];
+  if (aba) {
+    const faixa = aba.getRange("A2:C500").load("text");
+    await ctx.sync();
+    linhas = faixa.text;
+  }
+  const extras = [0, 1, 2].map(i => linhas.map(l => l[i].trim().toUpperCase()).filter(Boolean));
+  return { registros, extras };
+});
 
 async function gravar(dados, original) {
   return Excel.run(async ctx => {
@@ -194,11 +207,11 @@ function opcoes(id, fixos, campo, vazio) {
 }
 
 function preencherListas() {
-  opcoes("tipo", TIPOS, "tipo", "Selecione");
-  opcoes("status", STATUS, "status", "Selecione");
-  $("lojas").replaceChildren(...[...new Set(registros.map(r => r.loja).filter(Boolean))].map(v => new Option(v)));
-  opcoes("fStatus", STATUS, "status", "Todos os status");
-  opcoes("fLoja", [], "loja", "Todas as lojas");
+  opcoes("tipo", [...TIPOS, ...extras[0]], "tipo", "Selecione");
+  opcoes("status", [...STATUS, ...extras[1]], "status", "Selecione");
+  $("lojas").replaceChildren(...[...new Set([...extras[2], ...registros.map(r => r.loja).filter(Boolean)])].map(v => new Option(v)));
+  opcoes("fStatus", [...STATUS, ...extras[1]], "status", "Todos os status");
+  opcoes("fLoja", extras[2], "loja", "Todas as lojas");
   $("clientes").replaceChildren(...[...new Set(registros.map(r => r.cliente))].map(v => new Option(v)));
 }
 
@@ -262,7 +275,7 @@ function abrir(r) {
 
 async function carregar() {
   try {
-    registros = await ponte.ler();
+    ({ registros, extras } = await ponte.ler());
     preencherListas();
     desenharLista();
   } catch (e) {
@@ -309,7 +322,7 @@ async function iniciar() {
    A janela grande não enxerga a planilha: ela pede ao painel, que lê e grava. */
 const cheia = location.search.includes("cheia");
 document.body.classList.toggle("cheia", cheia);
-let ponte = { ler: lerRegistros, gravar };
+let ponte = { ler: lerDados, gravar };
 let janela = null;
 
 function ponteRemota() {
@@ -332,7 +345,7 @@ async function atender(texto) {
   const { id, acao, args } = JSON.parse(texto);
   let resposta;
   try {
-    resposta = { id, ok: await (acao === "gravar" ? gravar(...args) : lerRegistros()) };
+    resposta = { id, ok: await (acao === "gravar" ? gravar(...args) : lerDados()) };
   } catch (e) {
     resposta = { id, erro: e.message };
   }

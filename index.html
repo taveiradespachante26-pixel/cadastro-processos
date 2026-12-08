@@ -33,6 +33,26 @@
   .selo.fim { background: #dff3e3; color: #14602a; }
   .mini { font-size: 12px; color: #66758a; margin-top: 2px; }
   [hidden] { display: none !important; }
+  #indicadores, .cab, #ampliar { display: none; }
+  body:not(.cheia) #ampliar { display: block; width: calc(100% - 28px); margin: 10px 14px 0; }
+  /* tela cheia: indicadores no topo, formulário à esquerda e consulta à direita */
+  .cheia header { display: flex; align-items: center; padding: 14px 24px; }
+  .cheia header h1 { margin: 0; font-size: 20px; }
+  .cheia nav { display: none; }
+  .cheia #aviso { margin: 12px 24px 0; }
+  .cheia #indicadores { display: flex; gap: 12px; padding: 16px 24px 0; }
+  .cheia #indicadores button { flex: 1; text-align: left; background: #fff; border: 1px solid #dde3ec; border-left: 4px solid #1f6fd0; border-radius: 8px; padding: 10px 14px; font: inherit; cursor: pointer; }
+  #indicadores b { display: block; font-size: 24px; }
+  .cheia main { display: grid; grid-template-columns: 400px 1fr; gap: 16px; padding: 16px 24px; align-items: start; }
+  .cheia #form[hidden], .cheia #consulta[hidden] { display: block !important; }
+  .cheia #form, .cheia #consulta { background: #fff; border: 1px solid #dde3ec; border-radius: 10px; padding: 16px; min-width: 0; }
+  .cheia .cab, .cheia .cartao { display: grid; grid-template-columns: 90px 160px 1.4fr 1.3fr 1fr; gap: 12px; align-items: center; text-align: left; }
+  .cheia .cab { padding: 8px 11px; margin-top: 8px; background: #b4c6e7; font-weight: 600; font-size: 12px; border-radius: 6px; }
+  .cheia .cartao { margin-top: 0; border-width: 0 0 1px; border-radius: 0; font-size: 13px; }
+  .cheia .cartao:hover { background: #eef4fd; }
+  .cheia .cartao .linha { display: contents; }
+  .cheia .cartao .selo { justify-self: start; }
+  .cheia #lista { max-height: calc(100vh - 340px); overflow-y: auto; }
 </style>
 </head>
 <body>
@@ -43,7 +63,13 @@
     <button id="abaLista">Consulta</button>
   </nav>
 </header>
+<button type="button" class="principal" id="ampliar">Abrir em tela cheia</button>
 <div id="aviso" role="status"></div>
+<div id="indicadores">
+  <button type="button" data-status="ANDAMENTO DETRAN">Em andamento<b id="nAndamento">0</b></button>
+  <button type="button" data-status="FINALIZADO DETRAN">Finalizados<b id="nFinalizado">0</b></button>
+  <button type="button" data-status="">Total de processos<b id="nTotal">0</b></button>
+</div>
 <main>
   <form id="form" autocomplete="off">
     <div id="titulo" class="mini">Novo processo</div>
@@ -54,10 +80,8 @@
     <label for="chassi">Chassi</label><input id="chassi" required maxlength="17">
     <label for="cliente">Cliente</label><input id="cliente" required list="clientes"><datalist id="clientes"></datalist>
     <label for="tipo">Tipo de processo</label><select id="tipo" required></select>
-    <div class="dupla">
-      <div><label for="status">Status</label><select id="status" required></select></div>
-      <div><label for="loja">Loja</label><input id="loja" required list="lojas"><datalist id="lojas"></datalist></div>
-    </div>
+    <label for="status">Status</label><select id="status" required></select>
+    <label for="loja">Loja</label><input id="loja" required list="lojas"><datalist id="lojas"></datalist>
     <div class="acoes">
       <button class="principal" id="salvar">Salvar</button>
       <button type="button" class="secundario" id="limpar">Limpar</button>
@@ -71,6 +95,7 @@
       <select id="fLoja" aria-label="Filtrar por loja"></select>
     </div>
     <div class="linha" style="margin-top:8px"><span id="total" class="mini"></span><button class="secundario" id="atualizar" style="padding:4px 10px">Atualizar</button></div>
+    <div class="cab"><span>Placa</span><span>Status</span><span>Cliente</span><span>Atendimento · Tipo</span><span>Loja · Mês</span></div>
     <div id="lista"></div>
   </section>
 </main>
@@ -107,6 +132,8 @@ const extrair = meses => meses.flatMap(m => m.linhas.map((l, i) => {
   CAMPOS.forEach((c, k) => r[c] = l[k].trim());
   return r;
 }).filter(r => r.atendimento || r.placa));
+
+const lerRegistros = () => Excel.run(async ctx => extrair(await lerMeses(ctx)));
 
 async function gravar(dados, original) {
   return Excel.run(async ctx => {
@@ -183,6 +210,10 @@ function elemento(tag, classe, texto) {
 }
 
 function desenharLista() {
+  const quantos = s => registros.filter(r => r.status === s).length;
+  $("nAndamento").textContent = quantos("ANDAMENTO DETRAN");
+  $("nFinalizado").textContent = quantos("FINALIZADO DETRAN");
+  $("nTotal").textContent = registros.length;
   const termo = $("busca").value.trim().toUpperCase();
   const status = $("fStatus").value, loja = $("fLoja").value;
   // Buscando por texto, o filtro de status é ignorado para achar também os finalizados.
@@ -231,7 +262,7 @@ function abrir(r) {
 
 async function carregar() {
   try {
-    registros = await Excel.run(async ctx => extrair(await lerMeses(ctx)));
+    registros = await ponte.ler();
     preencherListas();
     desenharLista();
   } catch (e) {
@@ -250,7 +281,7 @@ $("form").onsubmit = async ev => {
   if (invalido) return avisar(`Confira o campo ${invalido}.`, "erro");
   $("salvar").disabled = true;
   try {
-    const mes = await gravar(dados, editando);
+    const mes = await ponte.gravar(dados, editando);
     avisar(`Atendimento ${dados.atendimento} ${editando ? "atualizado" : "incluído"} em ${mes}.`);
     novo();
     await carregar();
@@ -274,9 +305,65 @@ async function iniciar() {
   desenharLista();
 }
 
+/* ---------- tela cheia ----------
+   A janela grande não enxerga a planilha: ela pede ao painel, que lê e grava. */
+const cheia = location.search.includes("cheia");
+document.body.classList.toggle("cheia", cheia);
+let ponte = { ler: lerRegistros, gravar };
+let janela = null;
+
+function ponteRemota() {
+  const espera = new Map();
+  let seq = 0;
+  Office.context.ui.addHandlerAsync(Office.EventType.DialogParentMessageReceived, ev => {
+    const { id, ok, erro } = JSON.parse(ev.message);
+    const [resolver, recusar] = espera.get(id);
+    espera.delete(id);
+    erro ? recusar(new Error(erro)) : resolver(ok);
+  });
+  const pedir = (acao, args) => new Promise((resolver, recusar) => {
+    espera.set(++seq, [resolver, recusar]);
+    Office.context.ui.messageParent(JSON.stringify({ id: seq, acao, args }));
+  });
+  return { ler: () => pedir("ler", []), gravar: (dados, original) => pedir("gravar", [dados, original]) };
+}
+
+async function atender(texto) {
+  const { id, acao, args } = JSON.parse(texto);
+  let resposta;
+  try {
+    resposta = { id, ok: await (acao === "gravar" ? gravar(...args) : lerRegistros()) };
+  } catch (e) {
+    resposta = { id, erro: e.message };
+  }
+  janela.messageChild(JSON.stringify(resposta));
+}
+
+function ampliar() {
+  const url = location.href.split(/[?#]/)[0] + "?cheia";
+  Office.context.ui.displayDialogAsync(url, { height: 99, width: 99, displayInIframe: true }, res => {
+    if (res.status !== Office.AsyncResultStatus.Succeeded) {
+      return avisar("Não abriu a tela cheia: " + res.error.message, "erro");
+    }
+    janela = res.value;
+    janela.addEventHandler(Office.EventType.DialogMessageReceived, ev => atender(ev.message));
+    janela.addEventHandler(Office.EventType.DialogEventReceived, () => { janela = null; carregar(); });
+  });
+}
+$("ampliar").onclick = ampliar;
+document.querySelectorAll("#indicadores button").forEach(b => b.onclick = () => {
+  $("busca").value = "";
+  $("fStatus").value = b.dataset.status;
+  desenharLista();
+});
+
 if (window.Office) {
   Office.onReady(info => {
-    if (info.host) return iniciar();
+    if (info.host) {
+      if (cheia) ponte = ponteRemota();
+      else ampliar(); // o botão Cadastro já abre direto em tela cheia
+      return iniciar();
+    }
     const demo = document.createElement("script"); // fora do Excel: dados fictícios
     demo.src = "demo.js";
     demo.onload = iniciar;

@@ -33,6 +33,12 @@
   .selo.fim { background: #dff3e3; color: #14602a; }
   .mini { font-size: 12px; color: #66758a; margin-top: 2px; }
   [hidden] { display: none !important; }
+  .finalizar { width: 100%; margin-top: 4px; padding: 6px; border-radius: 6px; border: 1px solid #1e7d3a; background: #fff; color: #14602a; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .finalizar.confirmar { background: #1e7d3a; color: #fff; }
+  .cheia .item { display: grid; grid-template-columns: 1fr 104px; gap: 8px; align-items: center; border-bottom: 1px solid #dde3ec; }
+  .cheia .item .cartao { border: 0; }
+  .cheia .item .finalizar { margin: 0; }
+  .cheia div.cab { padding-right: 123px; }
   #indicadores, .cab, #ampliar { display: none; }
   body:not(.cheia) #ampliar { display: block; width: calc(100% - 28px); margin: 10px 14px 0; }
   /* tela cheia: indicadores no topo, formulário à esquerda e consulta à direita */
@@ -253,8 +259,37 @@ function desenharLista() {
       elemento("div", "mini", `${r.atendimento} · ${r.tipo}`),
       elemento("div", "mini", `${r.loja} · ${r.mes}`));
     cartao.onclick = () => abrir(r);
-    return cartao;
+    const item = elemento("div", "item");
+    item.append(cartao);
+    if (!r.status.startsWith("FINALIZADO")) item.append(botaoFinalizar(r));
+    return item;
   }));
+}
+
+// Dois cliques para não finalizar sem querer (confirm() não funciona em suplemento).
+function botaoFinalizar(r) {
+  const b = elemento("button", "finalizar", "Finalizar");
+  b.type = "button";
+  b.onclick = async () => {
+    if (!b.classList.contains("confirmar")) {
+      b.classList.add("confirmar");
+      b.textContent = "Confirmar?";
+      setTimeout(() => { b.classList.remove("confirmar"); b.textContent = "Finalizar"; }, 4000);
+      return;
+    }
+    b.disabled = true;
+    const dados = Object.fromEntries(CAMPOS.map(c => [c, r[c]]));
+    dados.status = "FINALIZADO DETRAN";
+    try {
+      await ponte.gravar(dados, r);
+      avisar(`Atendimento ${r.atendimento} (${r.placa}) finalizado.`);
+      if (editando && editando.mes === r.mes && editando.linha === r.linha) novo();
+    } catch (e) {
+      avisar(e.message, "erro");
+    }
+    await carregar();
+  };
+  return b;
 }
 
 function mostrar(consulta) {
@@ -307,6 +342,28 @@ function conferir(d) {
   return formula ? `O campo ${formula} não pode começar com = + - @.` : "";
 }
 
+// A cada 20 s busca o que os colegas gravaram. Só redesenha se algo mudou,
+// para não fechar uma lista suspensa aberta nem desfazer o "Confirmar?".
+const INTERVALO = 20000;
+let atualizando = false;
+async function atualizarSozinho() {
+  // janela aberta = quem está na frente é a tela cheia, que já atualiza
+  if (atualizando || janela || document.hidden || document.querySelector(".finalizar.confirmar")) return;
+  atualizando = true;
+  try {
+    const novos = await ponte.ler();
+    if (JSON.stringify(novos) !== JSON.stringify({ registros, extras })) {
+      ({ registros, extras } = novos);
+      preencherListas();
+      desenharLista();
+    }
+  } catch (e) {
+    // falha passageira (ex.: célula em edição): tenta de novo no próximo ciclo
+  } finally {
+    atualizando = false;
+  }
+}
+
 $("form").onsubmit = async ev => {
   ev.preventDefault();
   const dados = {};
@@ -340,6 +397,7 @@ async function iniciar() {
   novo();
   $("fStatus").value = "ANDAMENTO DETRAN";
   desenharLista();
+  setInterval(atualizarSozinho, INTERVALO);
 }
 
 /* ---------- tela cheia ----------

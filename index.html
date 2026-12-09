@@ -456,7 +456,12 @@ if (window.Office) {
   Office.onReady(info => {
     if (info.host) {
       if (cheia) ponte = ponteRemota();
-      else ampliar(); // o botão Cadastro já abre direto em tela cheia
+      else {
+        // grava na planilha que o painel deve abrir junto com ela
+        Office.context.document.settings.set("Office.AutoShowTaskpaneWithDocument", true);
+        Office.context.document.settings.saveAsync();
+        ampliar(); // o painel já abre direto em tela cheia
+      }
       return iniciar();
     }
     const demo = document.createElement("script"); // fora do Excel: dados fictícios

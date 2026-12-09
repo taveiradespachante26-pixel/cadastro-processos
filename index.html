@@ -60,7 +60,15 @@
   .cheia .filtros .dupla { display: contents; }
   .cheia .topo-lista { margin: 8px 0; }
   /* cabeçalho dentro da área rolável: a barra de rolagem não desalinha as colunas */
-  .cheia #grade { height: calc(100vh - 330px); min-height: 260px; overflow-y: auto; border: 1px solid #dde3ec; border-radius: 6px; }
+  /* a janela inteira vira uma coluna; a grade fica com TODO o espaço que sobrar */
+  body.cheia { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+  .cheia header, .cheia #aviso, .cheia #indicadores { flex: none; }
+  .cheia main { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+  .cheia #form { overflow-y: auto; }
+  .cheia #consulta, .cheia #consulta[hidden] { display: flex !important; flex-direction: column; }
+  .cheia #grade { flex: 1; min-height: 200px; overflow-y: auto; border: 1px solid #dde3ec; border-radius: 6px; }
+  .cheia #indicadores button { padding: 8px 14px; }
+  .cheia #indicadores b { font-size: 22px; }
   .cheia .cab { display: grid; grid-template-columns: var(--colunas) var(--acao); position: sticky; top: 0; z-index: 1; background: #b4c6e7; font-weight: 600; font-size: 12px; }
   .cheia .item { display: grid; grid-template-columns: minmax(0, 1fr) var(--acao); border-bottom: 1px solid #dde3ec;  min-height: 44px; }
   .cheia .cartao { display: grid; grid-template-columns: var(--colunas); margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; font-size: 13px; text-align: left; }

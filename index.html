@@ -168,9 +168,9 @@ async function lerMeses(ctx) {
   abas.load("items/name");
   await ctx.sync();
   const meses = abas.items.filter(a => ehMes(a.name))
-    .map(aba => ({ aba, faixa: aba.getRange(`A2:H${MAXIMO}`).load("text") }));
+    .map(aba => ({ aba, faixa: aba.getRange(`A2:H${MAXIMO}`).load("values") }));
   await ctx.sync();
-  return meses.map(m => ({ aba: m.aba, linhas: m.faixa.text }));
+  return meses.map(m => ({ aba: m.aba, linhas: m.faixa.values.map(l => l.map(v => String(v))) })); // values: número exato, sem "####"
 }
 
 const extrair = meses => meses.flatMap(m => m.linhas.map((l, i) => {
@@ -185,13 +185,36 @@ const lerDados = () => Excel.run(async ctx => {
   const aba = abas.items.find(a => a.name.trim().toUpperCase() === "LISTAS");
   let linhas = [];
   if (aba) {
-    const faixa = aba.getRange("A2:C500").load("text");
+    const faixa = aba.getRange("A2:C500").load("values");
     await ctx.sync();
-    linhas = faixa.text;
+    linhas = faixa.values.map(l => l.map(v => String(v)));
   }
   const extras = [0, 1, 2].map(i => linhas.map(l => l[i].trim().toUpperCase()).filter(Boolean));
   return { registros, extras };
 });
+
+// Finalizar mexe só na célula do status e confere o resultado lendo de volta.
+async function finalizarProcesso(original) {
+  return Excel.run(async ctx => {
+    const meses = await lerMeses(ctx);
+    const mes = meses.find(m => m.aba.name === original.mes);
+    if (!mes) throw new Error(`Não achei a aba ${original.mes}. Clique em Atualizar e tente de novo.`);
+    // a linha pode ter mudado de lugar (classificação, linha inserida): acha por atendimento + placa
+    const atual = extrair([mes]).find(r => r.atendimento === original.atendimento && r.placa === original.placa);
+    if (!atual) throw new Error("Não encontrei este processo na planilha. Clique em Atualizar e tente de novo.");
+    const alvo = STATUS[1];
+    const coluna = String.fromCharCode(65 + CAMPOS.indexOf("status"));
+    const celula = mes.aba.getRange(`${coluna}${atual.linha}`);
+    celula.values = [[alvo]];
+    await ctx.sync();
+    celula.load("values");
+    await ctx.sync();
+    if (String(celula.values[0][0]).trim().toUpperCase() !== alvo) {
+      throw new Error(`A planilha não aceitou a alteração (${original.mes}, célula ${coluna}${atual.linha}). Veja se a célula está protegida.`);
+    }
+    return `${mes.aba.name}, linha ${atual.linha}`;
+  });
+}
 
 async function gravar(dados, original) {
   return Excel.run(async ctx => {
@@ -332,15 +355,13 @@ function botaoFinalizar(r) {
     if (!b.classList.contains("confirmar")) {
       b.classList.add("confirmar");
       b.textContent = "Confirmar?";
-      setTimeout(() => { b.classList.remove("confirmar"); b.textContent = "Finalizar"; }, 4000);
+      setTimeout(() => { b.classList.remove("confirmar"); b.textContent = "Finalizar"; }, 6000);
       return;
     }
     b.disabled = true;
-    const dados = Object.fromEntries(CAMPOS.map(c => [c, r[c]]));
-    dados.status = "FINALIZADO DETRAN";
     try {
-      await ponte.gravar(dados, r);
-      avisar(`Atendimento ${r.atendimento} (${r.placa}) finalizado.`);
+      const onde = await ponte.finalizar(r);
+      avisar(`Atendimento ${r.atendimento} (${r.placa}) finalizado na planilha (${onde}).`);
       if (editando && editando.mes === r.mes && editando.linha === r.linha) novo();
     } catch (e) {
       avisar(e.message, "erro");
@@ -467,7 +488,7 @@ async function iniciar() {
    A janela grande não enxerga a planilha: ela pede ao painel, que lê e grava. */
 const cheia = location.search.includes("cheia");
 document.body.classList.toggle("cheia", cheia);
-let ponte = { ler: lerDados, gravar };
+let ponte = { ler: lerDados, gravar, finalizar: finalizarProcesso };
 let janela = null;
 
 function ponteRemota() {
@@ -483,14 +504,14 @@ function ponteRemota() {
     espera.set(++seq, [resolver, recusar]);
     Office.context.ui.messageParent(JSON.stringify({ id: seq, acao, args }));
   });
-  return { ler: () => pedir("ler", []), gravar: (dados, original) => pedir("gravar", [dados, original]) };
+  return { ler: () => pedir("ler", []), gravar: (dados, original) => pedir("gravar", [dados, original]), finalizar: r => pedir("finalizar", [r]) };
 }
 
 async function atender(texto) {
   const { id, acao, args } = JSON.parse(texto);
   let resposta;
   try {
-    resposta = { id, ok: await (acao === "gravar" ? gravar(...args) : lerDados()) };
+    resposta = { id, ok: await ({ gravar, finalizar: finalizarProcesso, ler: lerDados }[acao])(...args) };
   } catch (e) {
     resposta = { id, erro: e.message };
   }

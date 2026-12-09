@@ -33,12 +33,12 @@
   .selo.fim { background: #dff3e3; color: #14602a; }
   .mini { font-size: 12px; color: #66758a; margin-top: 2px; }
   [hidden] { display: none !important; }
+  .item.selecionado { background: #ece6f8; box-shadow: inset 4px 0 0 #7e57c2; }
+  .item.selecionado .cartao { border-color: #b9a6e3; background: #ece6f8; }
   .finalizar { width: 100%; margin-top: 4px; padding: 6px; border-radius: 6px; border: 1px solid #1e7d3a; background: #fff; color: #14602a; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
   .finalizar.confirmar { background: #1e7d3a; color: #fff; }
-  .cheia .item { display: grid; grid-template-columns: 1fr 104px; gap: 8px; align-items: center; border-bottom: 1px solid #dde3ec; }
-  .cheia .item .cartao { border: 0; }
+  .cheia .item { display: grid; grid-template-columns: minmax(0, 1fr) 104px; gap: 8px; align-items: center; border-bottom: 1px solid #dde3ec; }
   .cheia .item .finalizar { margin: 0; }
-  .cheia div.cab { padding-right: 123px; }
   #indicadores, .cab, #ampliar { display: none; }
   body:not(.cheia) #ampliar { display: block; width: calc(100% - 28px); margin: 10px 14px 0; }
   /* tela cheia: indicadores no topo, formulário à esquerda e consulta à direita */
@@ -49,15 +49,31 @@
   .cheia #indicadores { display: flex; gap: 12px; padding: 16px 24px 0; }
   .cheia #indicadores button { flex: 1; text-align: left; background: #fff; border: 1px solid #dde3ec; border-left: 4px solid #1f6fd0; border-radius: 8px; padding: 10px 14px; font: inherit; cursor: pointer; }
   #indicadores b { display: block; font-size: 24px; }
-  .cheia main { display: grid; grid-template-columns: 400px 1fr; gap: 16px; padding: 16px 24px; align-items: start; }
+  .cheia main { display: grid; grid-template-columns: minmax(340px, 1fr) 3fr; gap: 16px; padding: 16px 24px; align-items: start; }
   .cheia #form[hidden], .cheia #consulta[hidden] { display: block !important; }
   .cheia #form, .cheia #consulta { background: #fff; border: 1px solid #dde3ec; border-radius: 10px; padding: 16px; min-width: 0; }
-  .cheia .cab, .cheia .cartao { display: grid; grid-template-columns: 90px 160px 1.4fr 1.3fr 1fr; gap: 12px; align-items: center; text-align: left; }
-  .cheia .cab { padding: 8px 11px; margin-top: 8px; background: #b4c6e7; font-weight: 600; font-size: 12px; border-radius: 6px; }
-  .cheia .cartao { margin-top: 0; border-width: 0 0 1px; border-radius: 0; font-size: 13px; }
-  .cheia .cartao:hover { background: #eef4fd; }
+  /* grade: colunas com divisórias, nada passa da largura da linha */
+  .cheia .cab, .cheia .cartao { display: grid; /* colunas proporcionais ao tamanho da tela; o mínimo evita cortar o essencial */
+  grid-template-columns: minmax(105px, 1.1fr) minmax(95px, 1fr) minmax(150px, 1.6fr) minmax(0, 3fr) minmax(0, 2.4fr) minmax(0, 2fr) minmax(95px, 1.1fr); gap: 0; padding: 0; align-items: stretch; text-align: left; }
+  .cheia div.cab { margin-top: 8px; padding-right: 112px; background: #b4c6e7; font-weight: 600; font-size: 12px; border-radius: 6px; }
+  .cheia .cab span, .cheia .cel { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 10px; border-left: 1px solid #dde3ec; }
+  .cheia .cab span { padding: 8px 10px; border-left-color: #93a9d6; }
+  .cheia .cab span:first-child, .cheia .cartao > .cel:first-child { border-left: 0; }
+  .cheia .cartao { margin-top: 0; border-width: 0; border-radius: 0; font-size: 13px; background: transparent; }
   .cheia .cartao .linha { display: contents; }
-  .cheia .cartao .selo { justify-self: start; }
+  .cheia .cartao .mini { margin: 0; font-size: 13px; color: #44546a; }
+  .cheia .item:hover { background: #eef4fd; }
+  .cheia .cartao .atendimento { font-weight: 600; color: #1b2430; }
+  /* telas menores (notebook): formulário mais estreito e grade mais compacta */
+  @media (max-width: 1500px) {
+    .cheia main { grid-template-columns: minmax(290px, 0.8fr) 3fr; }
+    .cheia .cab span, .cheia .cel { padding: 8px 6px; font-size: 12px; }
+    .cheia .cab, .cheia .cartao { grid-template-columns: minmax(92px, 1.1fr) minmax(82px, 1fr) minmax(138px, 1.5fr) minmax(0, 3fr) minmax(0, 2.4fr) minmax(0, 2fr) minmax(82px, 1fr); }
+    .cheia .cartao .mini, .cheia .cartao .placa { font-size: 12px; }
+    .cheia .selo { font-size: 10px; padding: 2px 6px; }
+    .cheia .item { grid-template-columns: minmax(0, 1fr) 88px; gap: 4px; }
+    .cheia div.cab { padding-right: 92px; }
+  }
   .cheia #lista { max-height: calc(100vh - 430px); overflow-y: auto; }
 </style>
 </head>
@@ -103,7 +119,7 @@
       <select id="fLoja" aria-label="Filtrar por loja"></select>
     </div>
     <div class="linha" style="margin-top:8px"><span id="total" class="mini"></span><button class="secundario" id="atualizar" style="padding:4px 10px">Atualizar</button></div>
-    <div class="cab"><span>Placa</span><span>Status</span><span>Cliente</span><span>Atendimento · Tipo</span><span>Loja · Mês</span></div>
+    <div class="cab"><span>Atendimento</span><span>Placa</span><span>Status</span><span>Cliente</span><span>Tipo de processo</span><span>Loja</span><span>Mês</span></div>
     <div id="lista"></div>
   </section>
 </main>
@@ -202,28 +218,38 @@ async function gravar(dados, original) {
 }
 
 /* ---------- tela ---------- */
+let relogioAviso;
 function avisar(texto, tipo = "ok") {
+  clearTimeout(relogioAviso);
   $("aviso").textContent = texto;
   $("aviso").className = tipo;
+  // confirmações somem em 30 s; erros ficam até a próxima ação
+  if (texto && tipo === "ok") relogioAviso = setTimeout(() => avisar(""), 30000);
 }
 
-function opcoes(id, fixos, campo, vazio) {
+function opcoes(id, itens, vazio) {
   const sel = $(id), atual = sel.value;
-  const itens = [...new Set([...fixos, ...registros.map(r => r[campo]).filter(Boolean)])];
   sel.replaceChildren(new Option(vazio, ""), ...itens.map(v => new Option(v, v)));
   sel.value = atual;
 }
+
+// Aba LISTAS preenchida numa coluna = só esses itens. Vazia = o que já existe na planilha.
+const doDados = campo => [...new Set(registros.map(r => r[campo]).filter(Boolean))];
+const unicos = lista => [...new Set(lista)];
 
 function preencherListas() {
   const sel = $("fMes"), escolhido = sel.options.length ? sel.value : mesAtual();
   const meses = [...new Set([mesAtual(), ...registros.map(r => r.mes.trim().toUpperCase())])];
   sel.replaceChildren(...meses.map(m => new Option(m, m)), new Option("Todos os meses", ""));
   sel.value = escolhido;
-  opcoes("tipo", [...TIPOS, ...extras[0]], "tipo", "Selecione");
-  opcoes("status", [...STATUS, ...extras[1]], "status", "Selecione");
-  $("lojas").replaceChildren(...[...new Set([...extras[2], ...registros.map(r => r.loja).filter(Boolean)])].map(v => new Option(v)));
-  opcoes("fStatus", [...STATUS, ...extras[1]], "status", "Todos os status");
-  opcoes("fLoja", extras[2], "loja", "Todas as lojas");
+  const tipos = extras[0].length ? unicos(extras[0]) : unicos([...TIPOS, ...doDados("tipo")]);
+  const status = unicos([...STATUS, ...(extras[1].length ? extras[1] : doDados("status"))]);
+  const lojas = extras[2].length ? unicos(extras[2]) : unicos(doDados("loja").map(l => l.toUpperCase()));
+  opcoes("tipo", tipos, "Selecione");
+  opcoes("status", status, "Selecione");
+  opcoes("fStatus", status, "Todos os status");
+  opcoes("fLoja", lojas, "Todas as lojas");
+  $("lojas").replaceChildren(...lojas.map(v => new Option(v)));
   $("clientes").replaceChildren(...[...new Set(registros.map(r => r.cliente))].map(v => new Option(v)));
 }
 
@@ -247,19 +273,28 @@ function desenharLista() {
   const achados = doMes.filter(r =>
     (termo ? [r.placa, r.atendimento, r.chassi, r.cliente, r.idUnico].some(v => v.toUpperCase().includes(termo))
            : !status || r.status === status) &&
-    (!loja || r.loja === loja)).reverse();
+    (!loja || r.loja.toUpperCase() === loja)).reverse();
   $("total").textContent = `${achados.length} processo(s)` + (achados.length > 100 ? ", mostrando 100" : "");
   $("lista").replaceChildren(...achados.slice(0, 100).map(r => {
     const cartao = elemento("button", "cartao");
     cartao.type = "button";
+    const celula = (tag, classe, texto) => {
+      const e = elemento(tag, "cel " + classe, texto);
+      e.title = texto; // texto completo ao passar o mouse
+      return e;
+    };
     const topo = elemento("div", "linha");
-    topo.append(elemento("span", "placa", r.placa),
-      elemento("span", r.status.startsWith("FINALIZADO") ? "selo fim" : "selo", r.status));
-    cartao.append(topo, elemento("div", "", r.cliente),
-      elemento("div", "mini", `${r.atendimento} · ${r.tipo}`),
-      elemento("div", "mini", `${r.loja} · ${r.mes}`));
+    const status = elemento("span", "cel");
+    const selo = elemento("span", r.status.startsWith("FINALIZADO") ? "selo fim" : "selo", r.status);
+    status.title = r.status;
+    status.append(selo);
+    topo.append(celula("span", "placa", r.placa), status);
+    cartao.append(celula("div", "mini atendimento", r.atendimento), topo, celula("div", "", r.cliente),
+      celula("div", "mini", r.tipo),
+      celula("div", "mini", r.loja), celula("div", "mini", r.mes));
     cartao.onclick = () => abrir(r);
     const item = elemento("div", "item");
+    if (editando && editando.mes === r.mes && editando.linha === r.linha) item.classList.add("selecionado");
     item.append(cartao);
     if (!r.status.startsWith("FINALIZADO")) item.append(botaoFinalizar(r));
     return item;
@@ -305,15 +340,20 @@ function novo() {
   $("status").value = "ANDAMENTO DETRAN";
   $("titulo").textContent = `Novo processo (vai para ${mesAtual()})`;
   $("salvar").textContent = "Salvar";
+  desenharLista();
 }
 
 function abrir(r) {
   editando = r;
+  ["tipo", "status"].forEach(c => { // valor antigo que saiu da lista continua selecionável
+    if (r[c] && ![...$(c).options].some(o => o.value === r[c])) $(c).append(new Option(r[c], r[c]));
+  });
   CAMPOS.forEach(c => $(c).value = r[c]);
   $("titulo").textContent = `Alterando o atendimento ${r.atendimento} (${r.mes})`;
   $("salvar").textContent = "Salvar alteração";
   avisar("");
   mostrar(false);
+  desenharLista();
 }
 
 async function carregar() {

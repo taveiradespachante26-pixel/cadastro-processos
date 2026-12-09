@@ -37,8 +37,6 @@
   .item.selecionado .cartao { border-color: #b9a6e3; background: #ece6f8; }
   .finalizar { width: 100%; margin-top: 4px; padding: 6px; border-radius: 6px; border: 1px solid #1e7d3a; background: #fff; color: #14602a; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
   .finalizar.confirmar { background: #1e7d3a; color: #fff; }
-  .cheia .item { display: grid; grid-template-columns: minmax(0, 1fr) 104px; gap: 8px; align-items: center; border-bottom: 1px solid #dde3ec; }
-  .cheia .item .finalizar { margin: 0; }
   #indicadores, .cab, #ampliar { display: none; }
   body:not(.cheia) #ampliar { display: block; width: calc(100% - 28px); margin: 10px 14px 0; }
   /* tela cheia: indicadores no topo, formulário à esquerda e consulta à direita */
@@ -52,29 +50,40 @@
   .cheia main { display: grid; grid-template-columns: minmax(340px, 1fr) 3fr; gap: 16px; padding: 16px 24px; align-items: start; }
   .cheia #form[hidden], .cheia #consulta[hidden] { display: block !important; }
   .cheia #form, .cheia #consulta { background: #fff; border: 1px solid #dde3ec; border-radius: 10px; padding: 16px; min-width: 0; }
-  /* grade: colunas com divisórias, nada passa da largura da linha */
-  .cheia .cab, .cheia .cartao { display: grid; /* colunas proporcionais ao tamanho da tela; o mínimo evita cortar o essencial */
-  grid-template-columns: minmax(105px, 1.1fr) minmax(95px, 1fr) minmax(150px, 1.6fr) minmax(0, 3fr) minmax(0, 2.4fr) minmax(0, 2fr) minmax(95px, 1.1fr); gap: 0; padding: 0; align-items: stretch; text-align: left; }
-  .cheia div.cab { margin-top: 8px; padding-right: 112px; background: #b4c6e7; font-weight: 600; font-size: 12px; border-radius: 6px; }
+  /* painel estreito: filtros empilhados */
+  .filtros > * { margin-top: 8px; }
+  .filtros > input { margin-top: 0; }
+  /* ---- tela cheia: filtros numa linha e grade com cabeçalho e linhas no mesmo molde ---- */
+  .cheia { --colunas: minmax(105px, 1.1fr) minmax(95px, 1fr) minmax(150px, 1.6fr) minmax(0, 3fr) minmax(0, 2.4fr) minmax(0, 2fr) minmax(95px, 1.1fr); --acao: 112px; }
+  .cheia .filtros { display: grid; grid-template-columns: 2.2fr 1fr 1fr 1fr; gap: 8px; }
+  .cheia .filtros > * { margin-top: 0; }
+  .cheia .filtros .dupla { display: contents; }
+  .cheia .topo-lista { margin: 8px 0; }
+  /* cabeçalho dentro da área rolável: a barra de rolagem não desalinha as colunas */
+  .cheia #grade { height: calc(100vh - 330px); min-height: 260px; overflow-y: auto; border: 1px solid #dde3ec; border-radius: 6px; }
+  .cheia .cab { display: grid; grid-template-columns: var(--colunas) var(--acao); position: sticky; top: 0; z-index: 1; background: #b4c6e7; font-weight: 600; font-size: 12px; }
+  .cheia .item { display: grid; grid-template-columns: minmax(0, 1fr) var(--acao); border-bottom: 1px solid #dde3ec;  min-height: 44px; }
+  .cheia .cartao { display: grid; grid-template-columns: var(--colunas); margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; font-size: 13px; text-align: left; }
+  .cheia .cartao .linha { display: contents; }
   .cheia .cab span, .cheia .cel { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 10px; border-left: 1px solid #dde3ec; }
   .cheia .cab span { padding: 8px 10px; border-left-color: #93a9d6; }
   .cheia .cab span:first-child, .cheia .cartao > .cel:first-child { border-left: 0; }
-  .cheia .cartao { margin-top: 0; border-width: 0; border-radius: 0; font-size: 13px; background: transparent; }
-  .cheia .cartao .linha { display: contents; }
+  .cheia .cab span:last-child { text-align: center; }
+  .cheia .cel.acao { display: flex; align-items: center; justify-content: center; padding: 6px 8px; overflow: visible; }
+  .cheia .cel.acao .finalizar { margin: 0; }
   .cheia .cartao .mini { margin: 0; font-size: 13px; color: #44546a; }
-  .cheia .item:hover { background: #eef4fd; }
   .cheia .cartao .atendimento { font-weight: 600; color: #1b2430; }
+  .cheia .item:hover { background: #eef4fd; }
+  .acao:empty { display: none; }
+  .cheia .acao:empty { display: flex; }
   /* telas menores (notebook): formulário mais estreito e grade mais compacta */
   @media (max-width: 1500px) {
+    .cheia { --colunas: minmax(92px, 1.1fr) minmax(82px, 1fr) minmax(138px, 1.5fr) minmax(0, 3fr) minmax(0, 2.4fr) minmax(0, 2fr) minmax(82px, 1fr); --acao: 96px; }
     .cheia main { grid-template-columns: minmax(290px, 0.8fr) 3fr; }
     .cheia .cab span, .cheia .cel { padding: 8px 6px; font-size: 12px; }
-    .cheia .cab, .cheia .cartao { grid-template-columns: minmax(92px, 1.1fr) minmax(82px, 1fr) minmax(138px, 1.5fr) minmax(0, 3fr) minmax(0, 2.4fr) minmax(0, 2fr) minmax(82px, 1fr); }
     .cheia .cartao .mini, .cheia .cartao .placa { font-size: 12px; }
     .cheia .selo { font-size: 10px; padding: 2px 6px; }
-    .cheia .item { grid-template-columns: minmax(0, 1fr) 88px; gap: 4px; }
-    .cheia div.cab { padding-right: 92px; }
   }
-  .cheia #lista { max-height: calc(100vh - 430px); overflow-y: auto; }
 </style>
 </head>
 <body>
@@ -112,15 +121,19 @@
   </form>
 
   <section id="consulta" hidden>
-    <input id="busca" type="search" placeholder="Buscar placa, atendimento, chassi ou cliente" aria-label="Buscar">
-    <select id="fMes" aria-label="Mês" style="margin-top:8px"></select>
-    <div class="dupla" style="margin-top:8px">
-      <select id="fStatus" aria-label="Filtrar por status"></select>
-      <select id="fLoja" aria-label="Filtrar por loja"></select>
+    <div class="filtros">
+      <input id="busca" type="search" placeholder="Buscar placa, atendimento, chassi ou cliente" aria-label="Buscar">
+      <select id="fMes" aria-label="Mês"></select>
+      <div class="dupla">
+        <select id="fStatus" aria-label="Filtrar por status"></select>
+        <select id="fLoja" aria-label="Filtrar por loja"></select>
+      </div>
     </div>
-    <div class="linha" style="margin-top:8px"><span id="total" class="mini"></span><button class="secundario" id="atualizar" style="padding:4px 10px">Atualizar</button></div>
-    <div class="cab"><span>Atendimento</span><span>Placa</span><span>Status</span><span>Cliente</span><span>Tipo de processo</span><span>Loja</span><span>Mês</span></div>
-    <div id="lista"></div>
+    <div class="linha topo-lista" style="margin-top:8px"><span id="total" class="mini"></span><button class="secundario" id="atualizar" style="padding:4px 10px">Atualizar</button></div>
+    <div id="grade">
+      <div class="cab"><span>Atendimento</span><span>Placa</span><span>Status</span><span>Cliente</span><span>Tipo de processo</span><span>Loja</span><span>Mês</span><span>Ação</span></div>
+      <div id="lista"></div>
+    </div>
   </section>
 </main>
 
@@ -296,7 +309,9 @@ function desenharLista() {
     const item = elemento("div", "item");
     if (editando && editando.mes === r.mes && editando.linha === r.linha) item.classList.add("selecionado");
     item.append(cartao);
-    if (!r.status.startsWith("FINALIZADO")) item.append(botaoFinalizar(r));
+    const acao = elemento("div", "cel acao");
+    if (!r.status.startsWith("FINALIZADO")) acao.append(botaoFinalizar(r));
+    item.append(acao);
     return item;
   }));
 }

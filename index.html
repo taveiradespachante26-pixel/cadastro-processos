@@ -188,7 +188,9 @@ const CAMPOS = ["idUnico","atendimento","placa","chassi","cliente","tipo","statu
 const TIPOS = ["INTENÇÃO DE VENDA","INTENÇÃO VENDA REPASSE","CONVERSAO CRV","TRANSFERENCIA",
   "INCLUSÃO DE GRAVAME","BAIXA DE GRAVAME","BAIXA DE GRAVAME TRIBUTARIO","REEMISÃO CRV","GRAVAR/SUBSTITUIR MOTOR"];
 const STATUS = ["ANDAMENTO DETRAN","FINALIZADO DETRAN"];
-const DIAS_PARADO = 7; // não finalizado há MAIS que isso, desde o cadastro, fica em vermelho
+const DIAS_PARADO = 7; // não finalizado há MAIS dias ÚTEIS que isso, desde o cadastro, fica em vermelho
+// Dias sem análise no Detran que caem sempre na mesma data (dd/mm): nacionais e de Goiânia.
+const FERIADOS_FIXOS = ["01/01","21/04","01/05","24/05","07/09","12/10","24/10","02/11","15/11","20/11","25/12"];
 const MAXIMO = 5000; // ponytail: teto de linhas por mês; aumentar se um mês passar disso
 
 const $ = id => document.getElementById(id);
@@ -591,10 +593,35 @@ function escolherOrdem(titulo) {
   desenharLista();
 }
 
-// Dias corridos desde o cadastro de um processo ainda não finalizado (0 se não se aplica).
+// Domingo de Páscoa (cálculo do calendário gregoriano), em número de dia do Excel.
+function pascoa(ano) {
+  const a = ano % 19, b = Math.floor(ano / 100), c = ano % 100;
+  const h = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30;
+  const l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - c % 4) % 7;
+  const n = h + l - 7 * Math.floor((a + 11 * h + 22 * l) / 451) + 114;
+  return Date.UTC(ano, Math.floor(n / 31) - 1, n % 31 + 1) / 864e5 + 25569;
+}
+
+function diaUtil(dia) {
+  const d = new Date((dia - 25569) * 864e5);
+  if (d.getUTCDay() === 0 || d.getUTCDay() === 6) return false;
+  const ddmm = [d.getUTCDate(), d.getUTCMonth() + 1].map(v => String(v).padStart(2, "0")).join("/");
+  // em relação à Páscoa: Carnaval (-48, -47), Sexta-feira Santa (-2) e Corpus Christi (+60)
+  return !FERIADOS_FIXOS.includes(ddmm) && ![-48, -47, -2, 60].includes(dia - pascoa(d.getUTCFullYear()));
+}
+
+// Dias úteis depois de "desde", até "ate" inclusive.
+function diasUteis(desde, ate) {
+  let n = 0;
+  // o limite evita um laço enorme se alguém digitar o ano errado na planilha
+  for (let dia = Math.max(desde, ate - 400) + 1; dia <= ate; dia++) if (diaUtil(dia)) n++;
+  return n;
+}
+
+// Dias úteis desde o cadastro de um processo ainda não finalizado (0 se não se aplica).
 function diasParado(r) {
   const data = comoData(r.cadastro).data;
-  return data && !r.status.toUpperCase().startsWith("FINALIZADO") ? hojeExcel() - data : 0;
+  return data && !r.status.toUpperCase().startsWith("FINALIZADO") ? diasUteis(data, hojeExcel()) : 0;
 }
 
 function desenharLista() {
@@ -640,7 +667,7 @@ function desenharLista() {
     const dias = diasParado(r);
     if (dias > DIAS_PARADO) {
       item.classList.add("parado");
-      cartao.querySelector(".data").title = `${r.cadastro}: parado há ${dias} dias`;
+      cartao.querySelector(".data").title = `${r.cadastro}: PARADO HÁ ${dias} DIAS ÚTEIS`;
     }
     const acao = elemento("div", "cel acao");
     if (!r.status.startsWith("FINALIZADO")) acao.append(botaoFinalizar(r));

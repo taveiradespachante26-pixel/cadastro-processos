@@ -54,7 +54,7 @@
   .filtros > * { margin-top: 8px; }
   .filtros > input { margin-top: 0; }
   /* ---- tela cheia: filtros numa linha e grade com cabeçalho e linhas no mesmo molde ---- */
-  .cheia { --colunas: minmax(105px, 1.1fr) minmax(95px, 1fr) minmax(150px, 1.6fr) minmax(0, 3fr) minmax(0, 2.4fr) minmax(0, 2fr) minmax(95px, 1.1fr); --acao: 112px; }
+  .cheia { --colunas: minmax(105px, 1.1fr) minmax(95px, 1fr) minmax(150px, 1.6fr) minmax(0, 3fr) minmax(0, 2.4fr) minmax(0, 2fr) minmax(88px, 1fr) minmax(95px, 1.1fr); --acao: 112px; }
   .cheia .filtros { display: grid; grid-template-columns: 2.2fr 1fr 1fr 1fr; gap: 8px; }
   .cheia .filtros > * { margin-top: 0; }
   .cheia .filtros .dupla { display: contents; }
@@ -86,7 +86,7 @@
   .cheia .acao:empty { display: flex; }
   /* telas menores (notebook): formulário mais estreito e grade mais compacta */
   @media (max-width: 1500px) {
-    .cheia { --colunas: minmax(92px, 1.1fr) minmax(82px, 1fr) minmax(138px, 1.5fr) minmax(0, 3fr) minmax(0, 2.4fr) minmax(0, 2fr) minmax(82px, 1fr); --acao: 96px; }
+    .cheia { --colunas: minmax(92px, 1.1fr) minmax(82px, 1fr) minmax(138px, 1.5fr) minmax(0, 3fr) minmax(0, 2.4fr) minmax(0, 2fr) minmax(76px, .9fr) minmax(82px, 1fr); --acao: 96px; }
     .cheia main { grid-template-columns: minmax(290px, 0.8fr) 3fr; }
     .cheia .cab span, .cheia .cel { padding: 8px 6px; font-size: 12px; }
     .cheia .cartao .mini, .cheia .cartao .placa { font-size: 12px; }
@@ -139,7 +139,7 @@
     </div>
     <div class="linha topo-lista" style="margin-top:8px"><span id="total" class="mini"></span><button class="secundario" id="atualizar" style="padding:4px 10px">Atualizar</button></div>
     <div id="grade">
-      <div class="cab"><span>Atendimento</span><span>Placa</span><span>Status</span><span>Cliente</span><span>Tipo de processo</span><span>Loja</span><span>Mês</span><span>Ação</span></div>
+      <div class="cab"><span>Atendimento</span><span>Placa</span><span>Status</span><span>Cliente</span><span>Tipo de processo</span><span>Loja</span><span>Cadastro</span><span>Mês</span><span>Ação</span></div>
       <div id="lista"></div>
     </div>
   </section>
@@ -175,13 +175,18 @@ function chaveAtual() {
   return d.getUTCFullYear() * 12 + d.getUTCMonth();
 }
 const nomeNovo = chave => `${MESES[chave % 12]}-${String(Math.floor(chave / 12)).slice(2)}`;
+// Data de cadastro (coluna J): o Excel guarda como número de dias desde 30/12/1899.
+const FORMATO_DATA = "dd/mm/yyyy";
+const hojeExcel = () => Math.floor((Date.now() - 3 * 3600000) / 864e5) + 25569;
+const dataBR = v => /^\d{5}(\.\d+)?$/.test(v)
+  ? new Date((Math.floor(v) - 25569) * 864e5).toLocaleDateString("pt-BR", { timeZone: "UTC" }) : v;
 
 async function lerMeses(ctx) {
   const abas = ctx.workbook.worksheets;
   abas.load("items/name");
   await ctx.sync();
   const meses = abas.items.filter(a => chaveMes(a.name) !== null)
-    .map(aba => ({ aba, chave: chaveMes(aba.name), faixa: aba.getRange(`A2:H${MAXIMO}`).load("values") }))
+    .map(aba => ({ aba, chave: chaveMes(aba.name), faixa: aba.getRange(`A2:J${MAXIMO}`).load("values") }))
     .sort((a, b) => a.chave - b.chave);
   await ctx.sync();
   // values: número exato, sem "####"
@@ -191,6 +196,7 @@ async function lerMeses(ctx) {
 const extrair = meses => meses.flatMap(m => m.linhas.map((l, i) => {
   const r = { mes: m.aba.name, linha: i + 2 };
   CAMPOS.forEach((c, k) => r[c] = l[k].trim());
+  r.cadastro = dataBR(l[9].trim());
   return r;
 }).filter(r => r.atendimento || r.placa));
 
@@ -233,6 +239,7 @@ async function levarPendentes(ctx, meses) {
   for (const m of antigos) novas.push(...(await ler(m.aba)).filter(l => pendente(l) && !jaTem.has(assinatura(l))));
   if (novas.length) {
     destino.aba.getRange(`A${proxima}:J${proxima + novas.length - 1}`).values = novas;
+    destino.aba.getRange(`J${proxima}:J${proxima + novas.length - 1}`).numberFormat = novas.map(() => [FORMATO_DATA]);
     await ctx.sync();
   }
 
@@ -335,10 +342,18 @@ async function gravar(dados, original) {
       const alvo = meses.find(m => m.chave === chaveAtual()) || await criarMes(ctx, meses);
       aba = alvo.aba;
       linha = 2;
-      alvo.linhas.forEach((l, i) => { if (l.slice(1).some(v => v.trim())) linha = i + 3; });
+      alvo.linhas.forEach((l, i) => { if (l.slice(1, CAMPOS.length).some(v => v.trim())) linha = i + 3; });
     }
     const valores = CAMPOS.map(c => (c === "atendimento" || c === "idUnico") && /^\d{1,15}$/.test(dados[c]) ? Number(dados[c]) : dados[c]);
     aba.getRange(`A${linha}:H${linha}`).values = [valores];
+    if (!atual) {
+      const titulo = aba.getRange("J1").load("values");
+      await ctx.sync();
+      if (!String(titulo.values[0][0]).trim()) titulo.values = [["Data Cadastro"]];
+      const data = aba.getRange(`J${linha}`);
+      data.values = [[hojeExcel()]];
+      data.numberFormat = [[FORMATO_DATA]];
+    }
     aba.load("name");
     await ctx.sync();
     return aba.name;
@@ -422,7 +437,7 @@ function desenharLista() {
     topo.append(celula("span", "placa", r.placa), status);
     cartao.append(celula("div", "mini atendimento", r.atendimento), topo, celula("div", "", r.cliente),
       celula("div", "mini", r.tipo),
-      celula("div", "mini", r.loja), celula("div", "mini", r.mes));
+      celula("div", "mini", r.loja), celula("div", "mini", r.cadastro), celula("div", "mini", r.mes));
     cartao.onclick = () => abrir(r);
     const item = elemento("div", "item");
     if (editando && editando.mes === r.mes && editando.linha === r.linha) item.classList.add("selecionado");

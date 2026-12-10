@@ -54,7 +54,7 @@
   .filtros > * { margin-top: 8px; }
   .filtros > input { margin-top: 0; }
   /* ---- tela cheia: filtros numa linha e grade com cabeçalho e linhas no mesmo molde ---- */
-  .cheia { --colunas: minmax(105px, 1.1fr) minmax(95px, 1fr) minmax(172px, 1.6fr) minmax(0, 3fr) minmax(0, 2.4fr) minmax(0, 2fr) minmax(88px, 1fr) minmax(95px, 1.1fr); --acao: 112px; }
+  .cheia { --colunas: minmax(105px, 1.1fr) minmax(95px, 1fr) minmax(172px, 1.6fr) minmax(0, 3fr) minmax(0, 2.4fr) minmax(0, 2fr) minmax(100px, 1fr) minmax(95px, 1.1fr); --acao: 112px; }
   .cheia .filtros { display: grid; grid-template-columns: 2.2fr 1fr 1fr 1fr; gap: 8px; }
   .cheia .filtros > * { margin-top: 0; }
   .cheia .filtros .dupla { display: contents; }
@@ -86,7 +86,7 @@
   .cheia .acao:empty { display: flex; }
   /* telas menores (notebook): formulário mais estreito e grade mais compacta */
   @media (max-width: 1500px) {
-    .cheia { --colunas: minmax(102px, 1.1fr) minmax(82px, 1fr) minmax(150px, 1.5fr) minmax(0, 3fr) minmax(130px, 2.4fr) minmax(0, 2fr) minmax(76px, .9fr) minmax(82px, 1fr); --acao: 96px; }
+    .cheia { --colunas: minmax(102px, 1.1fr) minmax(82px, 1fr) minmax(150px, 1.5fr) minmax(0, 3fr) minmax(130px, 2.4fr) minmax(0, 2fr) minmax(90px, .9fr) minmax(82px, 1fr); --acao: 96px; }
     .cheia main { grid-template-columns: minmax(290px, 0.8fr) 3fr; }
     .cheia .cab span, .cheia .cel { padding: 8px 6px; font-size: 12px; }
     .cheia .cartao .mini, .cheia .cartao .placa { font-size: 12px; }
@@ -116,6 +116,11 @@
   .cab span[data-sentido="-1"]::after { content: " ▼"; font-size: 9px; }
   #excluir { width: 100%; margin-top: 16px; padding: 8px; border-radius: 6px; border: 1px solid #b3261e; background: #fff; color: #8f1d14; font: inherit; font-weight: 600; cursor: pointer; }
   #excluir.confirmar { background: #b3261e; color: #fff; }
+  /* processo parado (o selecionado continua lilás) */
+  .item.parado:not(.selecionado) { background: #fde8e6; box-shadow: inset 4px 0 0 #c62828; }
+  .item.parado:not(.selecionado) .cartao { border-color: #e5a29d; background: #fde8e6; }
+  .cheia .item.parado:not(.selecionado) .cartao { background: transparent; }
+  .item.parado .cartao .data { color: #b3261e; font-weight: 700; }
 </style>
 </head>
 <body>
@@ -183,6 +188,7 @@ const CAMPOS = ["idUnico","atendimento","placa","chassi","cliente","tipo","statu
 const TIPOS = ["INTENÇÃO DE VENDA","INTENÇÃO VENDA REPASSE","CONVERSAO CRV","TRANSFERENCIA",
   "INCLUSÃO DE GRAVAME","BAIXA DE GRAVAME","BAIXA DE GRAVAME TRIBUTARIO","REEMISÃO CRV","GRAVAR/SUBSTITUIR MOTOR"];
 const STATUS = ["ANDAMENTO DETRAN","FINALIZADO DETRAN"];
+const DIAS_PARADO = 7; // não finalizado há MAIS que isso, desde o cadastro, fica em vermelho
 const MAXIMO = 5000; // ponytail: teto de linhas por mês; aumentar se um mês passar disso
 
 const $ = id => document.getElementById(id);
@@ -563,10 +569,10 @@ function elemento(tag, classe, texto) {
   return e;
 }
 
-// Ordem escolhida nos títulos. Sem escolha: os últimos lançados primeiro.
+// Ordem escolhida nos títulos. Sem escolha: em ANDAMENTO DETRAN o cadastro mais antigo vem primeiro;
+// nas outras visões, os últimos lançados primeiro.
 let ordem = { campo: "", sentido: 1 };
-function ordenar(lista) {
-  const { campo, sentido } = ordem;
+function ordenar(lista, { campo, sentido } = ordem) {
   if (!campo) return lista;
   // data dd/mm/aaaa é comparada como aaaammdd
   const valor = r => campo === "cadastro" ? r[campo].split("/").reverse().join("") : r[campo];
@@ -585,6 +591,12 @@ function escolherOrdem(titulo) {
   desenharLista();
 }
 
+// Dias corridos desde o cadastro de um processo ainda não finalizado (0 se não se aplica).
+function diasParado(r) {
+  const data = comoData(r.cadastro).data;
+  return data && !r.status.toUpperCase().startsWith("FINALIZADO") ? hojeExcel() - data : 0;
+}
+
 function desenharLista() {
   const mes = $("fMes").value; // vazio = todos os meses
   const doMes = registros.filter(r => !mes || r.mes === mes);
@@ -599,7 +611,10 @@ function desenharLista() {
     (termo ? [r.placa, r.atendimento, r.chassi, r.cliente, r.idUnico].some(v => v.toUpperCase().includes(termo))
            : !status || r.status === status) &&
     (!loja || r.loja.toUpperCase() === loja)).reverse();
-  ordenar(achados);
+  if (!ordem.campo && !termo && status === STATUS[0]) {
+    // desfaz a inversão: no mesmo dia (ou sem data) vale a ordem de lançamento
+    ordenar(achados.reverse(), { campo: "cadastro", sentido: 1 });
+  } else ordenar(achados);
   $("total").textContent = `${achados.length} processo(s)` + (achados.length > 100 ? ", mostrando 100" : "");
   $("lista").replaceChildren(...achados.slice(0, 100).map(r => {
     const cartao = elemento("button", "cartao");
@@ -617,11 +632,16 @@ function desenharLista() {
     topo.append(celula("span", "placa", r.placa), status);
     cartao.append(celula("div", "mini atendimento", r.atendimento), topo, celula("div", "", r.cliente),
       celula("div", "mini", r.tipo),
-      celula("div", "mini", r.loja), celula("div", "mini", r.cadastro), celula("div", "mini", r.mes));
+      celula("div", "mini", r.loja), celula("div", "mini data", r.cadastro), celula("div", "mini", r.mes));
     cartao.onclick = () => abrir(r);
     const item = elemento("div", "item");
     if (editando && editando.mes === r.mes && editando.linha === r.linha) item.classList.add("selecionado");
     item.append(cartao);
+    const dias = diasParado(r);
+    if (dias > DIAS_PARADO) {
+      item.classList.add("parado");
+      cartao.querySelector(".data").title = `${r.cadastro}: parado há ${dias} dias`;
+    }
     const acao = elemento("div", "cel acao");
     if (!r.status.startsWith("FINALIZADO")) acao.append(botaoFinalizar(r));
     item.append(acao);

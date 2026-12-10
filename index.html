@@ -54,7 +54,7 @@
   .filtros > * { margin-top: 8px; }
   .filtros > input { margin-top: 0; }
   /* ---- tela cheia: filtros numa linha e grade com cabeçalho e linhas no mesmo molde ---- */
-  .cheia { --colunas: minmax(105px, 1.1fr) minmax(95px, 1fr) minmax(105px, 1fr) minmax(172px, 1.6fr) minmax(62px, 3fr) minmax(136px, 2.4fr) minmax(56px, 2fr) minmax(100px, 1fr) minmax(95px, 1.1fr); --acao: 112px; }
+  .cheia { --colunas: minmax(105px, 1.1fr) minmax(95px, 1fr) minmax(105px, 1fr) minmax(184px, 1.6fr) minmax(62px, 3fr) minmax(136px, 2.4fr) minmax(56px, 2fr) minmax(100px, 1fr) minmax(95px, 1.1fr); --acao: 112px; }
   .cheia .filtros { display: grid; grid-template-columns: 2.2fr 1fr 1fr 1fr; gap: 8px; }
   .cheia .filtros > * { margin-top: 0; }
   .cheia .filtros .dupla { display: contents; }
@@ -142,6 +142,16 @@
   .cheia #indicadores button { transition: transform .15s, box-shadow .15s, background-color .15s; }
   .cheia #indicadores button:hover { transform: translateY(-3px); box-shadow: 0 6px 16px rgba(31, 78, 140, .22); background: #eef4fd; border-color: #2f7de1; }
   .cheia #indicadores button:active { transform: translateY(-1px); }
+  /* observação: ícone azul na linha e balão próprio (fora da grade, para não ser cortado) */
+  @media (max-width: 1600px) { .cheia .obs { margin-left: 1px; } .cheia .obs svg { width: 14px; height: 14px; } .cheia .item .cartao .selo { padding: 2px 4px; } }
+  textarea { width: 100%; padding: 8px; font: inherit; border: 1px solid #c3ccda; border-radius: 6px; resize: vertical; }
+  textarea:focus { outline: 2px solid #2f7de1; outline-offset: 1px; }
+  .obs { display: inline-flex; flex: none; vertical-align: -4px; margin-left: 4px; color: #1f6fd0; }
+  /* o ícone nunca é engolido pelas reticências da célula */
+  .cheia .cel.com-obs { display: flex; align-items: flex-start; text-overflow: clip; }
+  #dica { position: fixed; z-index: 5; max-width: 320px; background: #1f4e8c; color: #fff; border-radius: 8px; padding: 8px 12px; box-shadow: 0 6px 18px #0004; pointer-events: none; }
+  #dica small { display: block; font-size: 11px; font-weight: 700; letter-spacing: .6px; color: #fff; opacity: .8; }
+  #dica b { display: block; font-size: 13px; font-weight: 600; margin-top: 2px; overflow-wrap: anywhere; }
 </style>
 </head>
 <body>
@@ -171,6 +181,7 @@
     <label for="cliente">Cliente</label><input id="cliente" required>
     <label for="tipo">Tipo de processo</label><select id="tipo" required></select>
     <label for="loja">Loja</label><input id="loja" required list="lojas"><datalist id="lojas"></datalist>
+    <label for="obs">Observação (opcional)</label><textarea id="obs" rows="2" maxlength="200"></textarea>
     <div class="acoes">
       <button class="principal" id="salvar">Salvar</button>
       <button type="button" class="secundario" id="limpar">Limpar</button>
@@ -194,6 +205,7 @@
     </div>
   </section>
 </main>
+<div id="dica" role="tooltip" hidden><small>OBSERVAÇÃO</small><b></b></div>
 <section id="resumo">
   <div class="quadro">
     <div class="linha"><span>Resumo por tipo de processo</span><div class="lado"><select id="rMes" aria-label="Mês do resumo"></select><button type="button" class="principal" id="fechamento">Gerar fechamento</button></div></div>
@@ -212,6 +224,7 @@ const DIAS_PARADO = 7; // não finalizado há MAIS dias ÚTEIS que isso, desde o
 const FERIADOS_FIXOS = ["01/01","21/04","01/05","24/05","07/09","12/10","24/10","02/11","15/11","20/11","25/12"];
 // status e Id Único não são digitados no formulário: vêm do botão Finalizar, na linha
 const DIGITADOS = CAMPOS.filter(c => c !== "status" && c !== "idUnico");
+const OBS = /^OBS:\s*/i; // só o que começa assim na coluna I é observação ("DIGITAL" antigo é ignorado)
 const MAXIMO = 5000; // ponytail: teto de linhas por mês; aumentar se um mês passar disso
 
 const $ = id => document.getElementById(id);
@@ -272,6 +285,7 @@ const extrair = meses => meses.flatMap(m => m.linhas.map((l, i) => {
   const r = { mes: m.aba.name, linha: i + 2 };
   CAMPOS.forEach((c, k) => r[c] = l[k].trim());
   r.cadastro = dataBR(l[9].trim());
+  r.obs = OBS.test(l[8].trim()) ? l[8].trim().replace(OBS, "") : "";
   return r;
 }).filter(r => r.atendimento || r.placa));
 
@@ -456,7 +470,7 @@ async function gravar(dados, original) {
     const todos = extrair(meses);
     let atual = null;
     if (original) {
-      atual = todos.find(r => r.mes === original.mes && CAMPOS.every(c => r[c] === original[c]));
+      atual = todos.find(r => r.mes === original.mes && CAMPOS.every(c => r[c] === original[c]) && r.obs === original.obs);
       if (!atual) throw new Error("Este processo foi alterado por outra pessoa. Abra-o de novo pela Consulta.");
     }
     const repetido = todos.find(r => r.atendimento === dados.atendimento &&
@@ -475,6 +489,13 @@ async function gravar(dados, original) {
     }
     const valores = CAMPOS.map(c => (c === "atendimento" || c === "idUnico") && /^\d{1,15}$/.test(dados[c]) ? Number(dados[c]) : dados[c]);
     aba.getRange(`A${linha}:H${linha}`).values = [valores];
+    const obs = dados.obs || "";
+    if (obs !== (atual ? atual.obs : "")) {
+      aba.getRange(`I${linha}`).values = [[obs && `OBS: ${obs}`]]; // o prefixo também impede virar fórmula
+      const titulo = aba.getRange("I1").load("values");
+      await ctx.sync();
+      if (["", "TIPO DUT"].includes(String(titulo.values[0][0]).trim().toUpperCase())) titulo.values = [["Observação"]];
+    }
     if (!atual) {
       await datar(ctx, aba, [linha]);
     }
@@ -676,7 +697,28 @@ function diasParado(r) {
   return data && !r.status.toUpperCase().startsWith("FINALIZADO") ? diasUteis(data, hojeExcel()) : 0;
 }
 
+const ICONE_OBS = '<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-5 4v-4H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><g fill="#fff"><circle cx="8" cy="10" r="1.4"/><circle cx="12" cy="10" r="1.4"/><circle cx="16" cy="10" r="1.4"/></g></svg>';
+function iconeObs(texto) {
+  const icone = elemento("span", "obs");
+  icone.innerHTML = ICONE_OBS; // só o desenho fixo; o texto da planilha entra por textContent
+  icone.tabIndex = 0;
+  icone.title = ""; // evita o balão do navegador por cima do nosso
+  icone.setAttribute("aria-label", "Observação: " + texto);
+  const mostrarDica = () => {
+    const dica = $("dica"), onde = icone.getBoundingClientRect();
+    dica.querySelector("b").textContent = texto;
+    dica.hidden = false;
+    const cabeEmbaixo = onde.bottom + dica.offsetHeight + 8 < innerHeight;
+    dica.style.top = `${cabeEmbaixo ? onde.bottom + 6 : onde.top - dica.offsetHeight - 6}px`;
+    dica.style.left = `${Math.max(8, Math.min(onde.left - 20, innerWidth - dica.offsetWidth - 8))}px`;
+  };
+  icone.onmouseenter = icone.onfocus = mostrarDica;
+  icone.onmouseleave = icone.onblur = () => $("dica").hidden = true;
+  return icone;
+}
+
 function desenharLista() {
+  $("dica").hidden = true; // o ícone que o abriu vai ser redesenhado
   const mes = $("fMes").value; // vazio = todos os meses
   const doMes = registros.filter(r => !mes || r.mes === mes);
   const quantos = s => doMes.filter(r => r.status === s).length;
@@ -714,6 +756,10 @@ function desenharLista() {
     const selo = elemento("span", r.status.startsWith("FINALIZADO") ? "selo fim" : "selo", r.status);
     status.title = r.status;
     status.append(selo);
+    if (r.obs) {
+      status.classList.add("com-obs");
+      status.append(iconeObs(r.obs));
+    }
     topo.append(celula("span", "placa", r.placa), celula("span", "mini id", r.idUnico), status);
     cartao.append(celula("div", "mini atendimento", r.atendimento), topo, celula("div", "", r.cliente),
       celula("div", "mini", r.tipo),
@@ -853,6 +899,7 @@ function abrir(r) {
   // tipo antigo que saiu da lista continua selecionável
   if (r.tipo && ![...$("tipo").options].some(o => o.value === r.tipo)) $("tipo").append(new Option(r.tipo, r.tipo));
   DIGITADOS.forEach(c => $(c).value = r[c]);
+  $("obs").value = r.obs;
   $("titulo").textContent = `Alterando o atendimento ${r.atendimento} (${r.mes})`;
   $("salvar").textContent = "Salvar alteração";
   avisar("");
@@ -917,6 +964,7 @@ $("form").onsubmit = async ev => {
   ev.preventDefault();
   const dados = {};
   DIGITADOS.forEach(c => dados[c] = $(c).value.trim());
+  dados.obs = $("obs").value.replace(/\s+/g, " ").trim().toUpperCase();
   // processo novo entra em ANDAMENTO DETRAN; na alteração o status só muda pelo botão Finalizar
   dados.status = (editando && editando.status) || STATUS[0];
   dados.idUnico = editando ? editando.idUnico : "";

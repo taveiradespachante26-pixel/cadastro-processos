@@ -425,18 +425,30 @@ const xml = v => String(v).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "")
 const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 const NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-// estilos: 0 padrão, 1 cabeçalho, 2 com borda, 3 data, 4 número inteiro
-const ESTILOS = `${XML}<styleSheet xmlns="${NS}"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFB4C6E7"/></patternFill></fill></fills><borders count="2"><border/><border><left style="thin"/><right style="thin"/><top style="thin"/><bottom style="thin"/></border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="5"><xf/><xf fontId="1" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1"/><xf borderId="1" applyBorder="1"/><xf numFmtId="14" borderId="1" applyNumberFormat="1" applyBorder="1"/><xf numFmtId="1" borderId="1" applyNumberFormat="1" applyBorder="1"/></cellXfs></styleSheet>`;
+// Cores e alinhamento iguais aos das abas de mês da planilha.
+// estilos: 0 padrão, 1 cabeçalho, 2 texto e 3 número com borda (Resumo),
+// 4 texto, 5 número, 6 data e 7 status finalizado centralizados e sem borda (processos)
+const xf = (extra, centro = true) => `<xf ${extra} applyAlignment="1">${centro ? '<alignment horizontal="center"/>' : ""}</xf>`;
+const preenchido = cor => `<fill><patternFill patternType="solid"><fgColor rgb="${cor}"/></patternFill></fill>`;
+const ESTILOS = `${XML}<styleSheet xmlns="${NS}"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${preenchido("FFB4C6E7")}${preenchido("FFE2EFDA")}</fills><borders count="2"><border/><border><left style="thin"/><right style="thin"/><top style="thin"/><bottom style="thin"/></border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="8"><xf/>${
+  xf('fontId="1" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1"')}${
+  xf('borderId="1" applyBorder="1"', false)}${
+  xf('numFmtId="1" borderId="1" applyNumberFormat="1" applyBorder="1"')}${
+  xf("")}${xf('numFmtId="1" applyNumberFormat="1"')}${xf('numFmtId="14" applyNumberFormat="1"')}${
+  xf('fillId="3" applyFill="1"')}</cellXfs></styleSheet>`;
 
 // Célula: número vira número, {data} vira data, o resto é texto (nunca fórmula).
-function celulaXml(v, cabecalho) {
-  if (!cabecalho && typeof v === "number") return `<c s="4"><v>${v}</v></c>`;
-  if (!cabecalho && v && v.data) return `<c s="3"><v>${v.data}</v></c>`;
-  return `<c s="${cabecalho ? 1 : 2}" t="inlineStr"><is><t xml:space="preserve">${xml(v)}</t></is></c>`;
+function celulaXml(v, cabecalho, lisa) {
+  if (!cabecalho && typeof v === "number") return `<c s="${lisa ? 5 : 3}"><v>${v}</v></c>`;
+  if (!cabecalho && v && v.data) return `<c s="6"><v>${v.data}</v></c>`;
+  const estilo = cabecalho ? 1 : !lisa ? 2 : String(v).toUpperCase() === STATUS[1] ? 7 : 4;
+  return `<c s="${estilo}" t="inlineStr"><is><t xml:space="preserve">${xml(v)}</t></is></c>`;
 }
-const folhaXml = (linhas, larguras) => `${XML}<worksheet xmlns="${NS}"><cols>${
+// lisa = aba de processos: sem bordas e com o filtro no cabeçalho
+const folhaXml = ({ linhas, larguras, lisa }) => `${XML}<worksheet xmlns="${NS}"><cols>${
   larguras.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols><sheetData>${
-  linhas.map((l, i) => `<row r="${i + 1}">${l.map(v => celulaXml(v, !i)).join("")}</row>`).join("")}</sheetData></worksheet>`;
+  linhas.map((l, i) => `<row r="${i + 1}">${l.map(v => celulaXml(v, !i, lisa)).join("")}</row>`).join("")}</sheetData>${
+  lisa ? `<autoFilter ref="A1:${String.fromCharCode(64 + larguras.length)}${linhas.length}"/>` : ""}</worksheet>`;
 
 function planilhaBase64(abas) { // [{ nome, linhas, larguras }]
   const tipo = "application/vnd.openxmlformats-officedocument.spreadsheetml";
@@ -446,7 +458,7 @@ function planilhaBase64(abas) { // [{ nome, linhas, larguras }]
     ["xl/workbook.xml", `${XML}<workbook xmlns="${NS}" xmlns:r="${REL}"><sheets>${abas.map((a, i) => `<sheet name="${xml(a.nome)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets></workbook>`],
     ["xl/_rels/workbook.xml.rels", `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${abas.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${REL}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${abas.length + 1}" Type="${REL}/styles" Target="styles.xml"/></Relationships>`],
     ["xl/styles.xml", ESTILOS],
-    ...abas.map((a, i) => [`xl/worksheets/sheet${i + 1}.xml`, folhaXml(a.linhas, a.larguras)]),
+    ...abas.map((a, i) => [`xl/worksheets/sheet${i + 1}.xml`, folhaXml(a)]),
   ]);
 }
 
@@ -463,7 +475,7 @@ async function gerarFechamento(mes) {
   if (!feitos.length) throw new Error(`Não há processos finalizados em ${mes}.`);
   const resumo = tabelaResumo(feitos);
   await Excel.createWorkbook(planilhaBase64([
-    { nome: mes, larguras: [18, 14, 11, 22, 48, 32, 22, 22, 15], linhas: [
+    { nome: mes, lisa: true, larguras: [12, 13, 9.7, 21.85, 42, 33, 34.6, 16, 14], linhas: [
       ["Id Unico Auto", "Atendimento", "Placa", "Chassi", "Cliente", "Tipo Processo", "Status Processo", "Loja", "Data Cadastro"],
       ...feitos.map(r => [inteiro(r.idUnico), inteiro(r.atendimento), r.placa, r.chassi, r.cliente, r.tipo, r.status, r.loja, comoData(r.cadastro)])] },
     { nome: "Resumo", larguras: [34, ...resumo[0].slice(1).map(() => 18)], linhas: resumo },

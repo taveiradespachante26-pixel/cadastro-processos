@@ -54,7 +54,7 @@
   .filtros > * { margin-top: 8px; }
   .filtros > input { margin-top: 0; }
   /* ---- tela cheia: filtros numa linha e grade com cabeçalho e linhas no mesmo molde ---- */
-  .cheia { --colunas: minmax(105px, 1.1fr) minmax(95px, 1fr) minmax(150px, 1.6fr) minmax(0, 3fr) minmax(0, 2.4fr) minmax(0, 2fr) minmax(88px, 1fr) minmax(95px, 1.1fr); --acao: 112px; }
+  .cheia { --colunas: minmax(105px, 1.1fr) minmax(95px, 1fr) minmax(172px, 1.6fr) minmax(0, 3fr) minmax(0, 2.4fr) minmax(0, 2fr) minmax(88px, 1fr) minmax(95px, 1.1fr); --acao: 112px; }
   .cheia .filtros { display: grid; grid-template-columns: 2.2fr 1fr 1fr 1fr; gap: 8px; }
   .cheia .filtros > * { margin-top: 0; }
   .cheia .filtros .dupla { display: contents; }
@@ -86,17 +86,32 @@
   .cheia .acao:empty { display: flex; }
   /* telas menores (notebook): formulário mais estreito e grade mais compacta */
   @media (max-width: 1500px) {
-    .cheia { --colunas: minmax(92px, 1.1fr) minmax(82px, 1fr) minmax(138px, 1.5fr) minmax(0, 3fr) minmax(0, 2.4fr) minmax(0, 2fr) minmax(76px, .9fr) minmax(82px, 1fr); --acao: 96px; }
+    .cheia { --colunas: minmax(92px, 1.1fr) minmax(82px, 1fr) minmax(150px, 1.5fr) minmax(0, 3fr) minmax(0, 2.4fr) minmax(0, 2fr) minmax(76px, .9fr) minmax(82px, 1fr); --acao: 96px; }
     .cheia main { grid-template-columns: minmax(290px, 0.8fr) 3fr; }
     .cheia .cab span, .cheia .cel { padding: 8px 6px; font-size: 12px; }
     .cheia .cartao .mini, .cheia .cartao .placa { font-size: 12px; }
     .cheia .selo { font-size: 10px; padding: 2px 6px; }
   }
+  /* ---- tela Resumo (só na tela cheia) ---- */
+  #verResumo, #resumo { display: none; }
+  .cheia #verResumo { display: block; margin-left: auto; padding: 7px 18px; border: 0; font-weight: 600; }
+  body.cheia.resumo main, body.cheia.resumo #indicadores { display: none; }
+  body.cheia.resumo #resumo { display: block; flex: 1; min-height: 0; overflow: auto; padding: 16px 24px; }
+  .quadro { max-width: 900px; margin: 0 auto; background: #fff; border: 1px solid #dde3ec; border-radius: 10px; padding: 16px; overflow-x: auto; }
+  .quadro .linha { margin-bottom: 12px; font-size: 17px; font-weight: 700; }
+  #rMes { width: 220px; font-size: 14px; font-weight: 400; }
+  #tabela { width: 100%; border-collapse: collapse; font-size: 13px; text-align: center; }
+  #tabela th, #tabela td { border: 1px solid #dde3ec; padding: 6px 12px; }
+  #tabela th { background: #b4c6e7; }
+  #tabela th:first-child, #tabela td:first-child { text-align: left; }
+  #tabela td:last-child, #tabela tr.soma { font-weight: 700; }
+  #tabela tr.soma { background: #f3f5f9; }
 </style>
 </head>
 <body>
 <header>
   <h1>Cadastro de Processos</h1>
+  <button type="button" class="secundario" id="verResumo">Resumo</button>
   <nav>
     <button id="abaForm" class="ativa">Cadastro</button>
     <button id="abaLista">Consulta</button>
@@ -144,6 +159,12 @@
     </div>
   </section>
 </main>
+<section id="resumo">
+  <div class="quadro">
+    <div class="linha"><span>Resumo por tipo de processo</span><select id="rMes" aria-label="Mês do resumo"></select></div>
+    <table id="tabela"></table>
+  </div>
+</section>
 
 <script>
 const MESES = ["JANEIRO","FEVEREIRO","MARÇO","ABRIL","MAIO","JUNHO","JULHO","AGOSTO","SETEMBRO","OUTUBRO","NOVEMBRO","DEZEMBRO"];
@@ -388,6 +409,9 @@ function preencherListas() {
   if (!meses.includes(nomeAtual())) meses.push(nomeAtual());
   sel.replaceChildren(...meses.map(m => new Option(m, m)), new Option("Todos os meses", ""));
   sel.value = antes === "" || meses.includes(antes) ? antes : nomeAtual();
+  const mesResumo = $("rMes").value;
+  $("rMes").replaceChildren(...[...sel.options].map(o => new Option(o.text, o.value)));
+  $("rMes").value = mesResumo;
   const tipos = extras[0].length ? unicos(extras[0]) : unicos([...TIPOS, ...doDados("tipo")]);
   const status = unicos([...STATUS, ...(extras[1].length ? extras[1] : doDados("status"))]);
   const lojas = extras[2].length ? unicos(extras[2]) : unicos(doDados("loja").map(l => l.toUpperCase()));
@@ -449,6 +473,34 @@ function desenharLista() {
   }));
 }
 
+// Quantidade por tipo e loja no mês escolhido, contando todos os status.
+function desenharResumo() {
+  const mes = $("rMes").value; // vazio = todos os meses
+  const base = registros.filter(r => !mes || r.mes === mes)
+    .map(r => ({ tipo: r.tipo.toUpperCase() || "SEM TIPO", loja: r.loja.toUpperCase() || "SEM LOJA" }));
+  const conta = (tipo, loja) => base.filter(r => (!tipo || r.tipo === tipo) && (!loja || r.loja === loja)).length;
+  const lojas = unicos(base.map(r => r.loja)).sort();
+  const tipos = unicos(base.map(r => r.tipo)).sort((a, b) => conta(b) - conta(a) || a.localeCompare(b));
+  const linha = (tag, valores) => {
+    const tr = document.createElement("tr");
+    tr.append(...valores.map(v => elemento(tag, "", String(v))));
+    return tr;
+  };
+  const numeros = (nome, tipo) => linha("td", [nome, ...lojas.map(l => conta(tipo, l)), conta(tipo)]);
+  const soma = numeros("Total", "");
+  soma.className = "soma";
+  $("tabela").replaceChildren(linha("th", ["Tipo de processo", ...lojas, "Total"]), ...tipos.map(t => numeros(t, t)), soma);
+}
+
+function verResumo(abrir) {
+  document.body.classList.toggle("resumo", abrir);
+  $("verResumo").textContent = abrir ? "Voltar ao cadastro" : "Resumo";
+  if (abrir) {
+    $("rMes").value = $("fMes").value;
+    desenharResumo();
+  }
+}
+
 // Dois cliques para não finalizar sem querer (confirm() não funciona em suplemento).
 function botaoFinalizar(r) {
   const b = elemento("button", "finalizar", "Finalizar");
@@ -507,6 +559,7 @@ function aplicar(d) {
   abasDeMes = d.abas;
   preencherListas();
   desenharLista();
+  desenharResumo();
   if (d.virada && d.virada !== avisado) {
     avisado = d.virada;
     avisar(d.virada, d.virada.startsWith("Não") ? "erro" : "ok");
@@ -581,6 +634,8 @@ $("limpar").onclick = () => { novo(); avisar(""); };
 $("abaForm").onclick = () => mostrar(false);
 $("abaLista").onclick = () => { mostrar(true); avisar(""); carregar(); };
 $("atualizar").onclick = carregar;
+$("verResumo").onclick = () => verResumo(!document.body.classList.contains("resumo"));
+$("rMes").onchange = desenharResumo;
 $("busca").oninput = $("fStatus").onchange = $("fLoja").onchange = $("fMes").onchange = desenharLista;
 
 async function iniciar() {

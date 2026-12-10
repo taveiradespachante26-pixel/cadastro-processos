@@ -114,6 +114,8 @@
   .cab span[data-ordem]:focus-visible { outline: 2px solid #1f4e8c; outline-offset: -2px; }
   .cab span[data-sentido="1"]::after { content: " ▲"; font-size: 9px; }
   .cab span[data-sentido="-1"]::after { content: " ▼"; font-size: 9px; }
+  #excluir { width: 100%; margin-top: 16px; padding: 8px; border-radius: 6px; border: 1px solid #b3261e; background: #fff; color: #8f1d14; font: inherit; font-weight: 600; cursor: pointer; }
+  #excluir.confirmar { background: #b3261e; color: #fff; }
 </style>
 </head>
 <body>
@@ -149,6 +151,7 @@
       <button class="principal" id="salvar">Salvar</button>
       <button type="button" class="secundario" id="limpar">Limpar</button>
     </div>
+    <button type="button" id="excluir" hidden>Excluir processo</button>
   </form>
 
   <section id="consulta" hidden>
@@ -355,6 +358,18 @@ async function finalizarProcesso(original) {
       throw new Error(`A planilha não aceitou a alteração (${original.mes}, célula ${coluna}${atual.linha}). Veja se a célula está protegida.`);
     }
     return `${mes.aba.name}, linha ${atual.linha}`;
+  });
+}
+
+// Apaga a linha de vez. Só se o processo continuar exatamente como foi aberto na tela.
+async function excluirProcesso(original) {
+  return Excel.run(async ctx => {
+    const meses = await lerMeses(ctx);
+    const atual = extrair(meses).find(r => r.mes === original.mes && CAMPOS.every(c => r[c] === original[c]));
+    if (!atual) throw new Error("Este processo foi alterado por outra pessoa. Abra-o de novo pela Consulta.");
+    meses.find(m => m.aba.name === atual.mes).aba.getRange(`A${atual.linha}`).getEntireRow().delete("Up");
+    await ctx.sync();
+    return atual.mes;
   });
 }
 
@@ -666,8 +681,19 @@ function mostrar(consulta) {
   $("abaLista").classList.toggle("ativa", consulta);
 }
 
+// Dois cliques; a confirmação vale só para o processo que estava aberto no primeiro.
+let aExcluir = null, relogioExcluir;
+function desarmarExcluir() {
+  clearTimeout(relogioExcluir);
+  aExcluir = null;
+  $("excluir").classList.remove("confirmar");
+  $("excluir").textContent = "Excluir processo";
+  $("excluir").hidden = !editando;
+}
+
 function novo() {
   editando = null;
+  desarmarExcluir();
   $("form").reset();
   $("status").value = "ANDAMENTO DETRAN";
   $("titulo").textContent = `Novo processo (vai para ${nomeAtual()})`;
@@ -677,6 +703,7 @@ function novo() {
 
 function abrir(r) {
   editando = r;
+  desarmarExcluir();
   ["tipo", "status"].forEach(c => { // valor antigo que saiu da lista continua selecionável
     if (r[c] && ![...$(c).options].some(o => o.value === r[c])) $(c).append(new Option(r[c], r[c]));
   });
@@ -765,6 +792,30 @@ $("form").onsubmit = async ev => {
   }
 };
 $("limpar").onclick = () => { novo(); avisar(""); };
+$("excluir").onclick = async () => {
+  const alvo = editando;
+  if (!alvo) return;
+  if (aExcluir !== alvo) {
+    aExcluir = alvo;
+    $("excluir").classList.add("confirmar");
+    $("excluir").textContent = "Confirmar exclusão? Não dá para desfazer";
+    relogioExcluir = setTimeout(desarmarExcluir, 6000);
+    return;
+  }
+  clearTimeout(relogioExcluir);
+  $("excluir").disabled = true;
+  try {
+    const mes = await ponte.excluir(alvo);
+    avisar(`Atendimento ${alvo.atendimento} (${alvo.placa}) excluído de ${mes}.`);
+    novo();
+  } catch (e) {
+    avisar(e.message, "erro");
+    desarmarExcluir();
+  } finally {
+    $("excluir").disabled = false;
+  }
+  await carregar();
+};
 $("abaForm").onclick = () => mostrar(false);
 $("abaLista").onclick = () => { mostrar(true); avisar(""); carregar(); };
 $("atualizar").onclick = carregar;
@@ -805,7 +856,7 @@ async function iniciar() {
    A janela grande não enxerga a planilha: ela pede ao painel, que lê e grava. */
 const cheia = location.search.includes("cheia");
 document.body.classList.toggle("cheia", cheia);
-let ponte = { ler: lerDados, gravar, finalizar: finalizarProcesso, fechamento: gerarFechamento };
+let ponte = { ler: lerDados, gravar, finalizar: finalizarProcesso, fechamento: gerarFechamento, excluir: excluirProcesso };
 let janela = null;
 
 function ponteRemota() {
@@ -821,14 +872,14 @@ function ponteRemota() {
     espera.set(++seq, [resolver, recusar]);
     Office.context.ui.messageParent(JSON.stringify({ id: seq, acao, args }));
   });
-  return { ler: () => pedir("ler", []), gravar: (dados, original) => pedir("gravar", [dados, original]), finalizar: r => pedir("finalizar", [r]), fechamento: mes => pedir("fechamento", [mes]) };
+  return { ler: () => pedir("ler", []), gravar: (dados, original) => pedir("gravar", [dados, original]), finalizar: r => pedir("finalizar", [r]), fechamento: mes => pedir("fechamento", [mes]), excluir: r => pedir("excluir", [r]) };
 }
 
 async function atender(texto) {
   const { id, acao, args } = JSON.parse(texto);
   let resposta;
   try {
-    resposta = { id, ok: await ({ gravar, finalizar: finalizarProcesso, ler: lerDados, fechamento: gerarFechamento }[acao])(...args) };
+    resposta = { id, ok: await ({ gravar, finalizar: finalizarProcesso, ler: lerDados, fechamento: gerarFechamento, excluir: excluirProcesso }[acao])(...args) };
   } catch (e) {
     resposta = { id, erro: e.message };
   }

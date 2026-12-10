@@ -54,7 +54,7 @@
   .filtros > * { margin-top: 8px; }
   .filtros > input { margin-top: 0; }
   /* ---- tela cheia: filtros numa linha e grade com cabeçalho e linhas no mesmo molde ---- */
-  .cheia { --colunas: minmax(105px, 1.1fr) minmax(95px, 1fr) minmax(172px, 1.6fr) minmax(0, 3fr) minmax(0, 2.4fr) minmax(0, 2fr) minmax(100px, 1fr) minmax(95px, 1.1fr); --acao: 112px; }
+  .cheia { --colunas: minmax(105px, 1.1fr) minmax(95px, 1fr) minmax(105px, 1fr) minmax(172px, 1.6fr) minmax(62px, 3fr) minmax(136px, 2.4fr) minmax(56px, 2fr) minmax(100px, 1fr) minmax(95px, 1.1fr); --acao: 112px; }
   .cheia .filtros { display: grid; grid-template-columns: 2.2fr 1fr 1fr 1fr; gap: 8px; }
   .cheia .filtros > * { margin-top: 0; }
   .cheia .filtros .dupla { display: contents; }
@@ -85,9 +85,9 @@
   .acao:empty { display: none; }
   .cheia .acao:empty { display: flex; }
   /* telas menores (notebook): formulário mais estreito e grade mais compacta */
-  @media (max-width: 1500px) {
-    .cheia { --colunas: minmax(102px, 1.1fr) minmax(82px, 1fr) minmax(150px, 1.5fr) minmax(0, 3fr) minmax(130px, 2.4fr) minmax(0, 2fr) minmax(90px, .9fr) minmax(82px, 1fr); --acao: 96px; }
-    .cheia main { grid-template-columns: minmax(290px, 0.8fr) 3fr; }
+  @media (max-width: 1600px) {
+    .cheia { --colunas: minmax(102px, 1.1fr) minmax(80px, 1fr) minmax(84px, .9fr) minmax(142px, 1.4fr) minmax(56px, 3fr) minmax(120px, 2.2fr) minmax(48px, 2fr) minmax(88px, .9fr) minmax(74px, .9fr); --acao: 90px; }
+    .cheia main { grid-template-columns: minmax(250px, 0.65fr) 3fr; }
     .cheia .cab span, .cheia .cel { padding: 8px 6px; font-size: 12px; }
     .cheia .cartao .mini, .cheia .cartao .placa { font-size: 12px; }
     .cheia .selo { font-size: 10px; padding: 2px 6px; }
@@ -121,6 +121,10 @@
   .item.parado:not(.selecionado) .cartao { border-color: #e5a29d; background: #fde8e6; }
   .cheia .item.parado:not(.selecionado) .cartao { background: transparent; }
   .item.parado .cartao .data { color: #b3261e; font-weight: 700; }
+  /* Atualizar: ícone girando enquanto lê a planilha */
+  #atualizar.girando::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 6px; vertical-align: -1px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: girar .7s linear infinite; }
+  #atualizar.girando:disabled { opacity: 1; }
+  @keyframes girar { to { transform: rotate(1turn); } }
 </style>
 </head>
 <body>
@@ -150,7 +154,6 @@
     <label for="chassi">Chassi</label><input id="chassi" required maxlength="17">
     <label for="cliente">Cliente</label><input id="cliente" required>
     <label for="tipo">Tipo de processo</label><select id="tipo" required></select>
-    <label for="status">Status</label><select id="status" required></select>
     <label for="loja">Loja</label><input id="loja" required list="lojas"><datalist id="lojas"></datalist>
     <div class="acoes">
       <button class="principal" id="salvar">Salvar</button>
@@ -170,7 +173,7 @@
     </div>
     <div class="linha topo-lista" style="margin-top:8px"><span id="total" class="mini"></span><button class="secundario" id="atualizar" style="padding:4px 10px">Atualizar</button></div>
     <div id="grade">
-      <div class="cab"><span data-ordem="atendimento" role="button" tabindex="0" title="Ordenar por atendimento">Atendimento</span><span data-ordem="placa" role="button" tabindex="0" title="Ordenar por placa">Placa</span><span data-ordem="status" role="button" tabindex="0" title="Ordenar por status">Status</span><span>Cliente</span><span data-ordem="tipo" role="button" tabindex="0" title="Ordenar por tipo de processo">Tipo de processo</span><span data-ordem="loja" role="button" tabindex="0" title="Ordenar por loja">Loja</span><span data-ordem="cadastro" role="button" tabindex="0" title="Ordenar por cadastro">Cadastro</span><span>Mês</span><span>Ação</span></div>
+      <div class="cab"><span data-ordem="atendimento" role="button" tabindex="0" title="Ordenar por atendimento">Atendimento</span><span data-ordem="placa" role="button" tabindex="0" title="Ordenar por placa">Placa</span><span title="Id Único Auto">Id Único</span><span data-ordem="status" role="button" tabindex="0" title="Ordenar por status">Status</span><span>Cliente</span><span data-ordem="tipo" role="button" tabindex="0" title="Ordenar por tipo de processo">Tipo de processo</span><span data-ordem="loja" role="button" tabindex="0" title="Ordenar por loja">Loja</span><span data-ordem="cadastro" role="button" tabindex="0" title="Ordenar por cadastro">Cadastro</span><span>Mês</span><span>Ação</span></div>
       <div id="lista"></div>
     </div>
   </section>
@@ -191,6 +194,7 @@ const STATUS = ["ANDAMENTO DETRAN","FINALIZADO DETRAN"];
 const DIAS_PARADO = 7; // não finalizado há MAIS dias ÚTEIS que isso, desde o cadastro, fica em vermelho
 // Dias sem análise no Detran que caem sempre na mesma data (dd/mm): nacionais e de Goiânia.
 const FERIADOS_FIXOS = ["01/01","21/04","01/05","24/05","07/09","12/10","24/10","02/11","15/11","20/11","25/12"];
+const DIGITADOS = CAMPOS.filter(c => c !== "status"); // o status não é digitado no formulário
 const MAXIMO = 5000; // ponytail: teto de linhas por mês; aumentar se um mês passar disso
 
 const $ = id => document.getElementById(id);
@@ -324,6 +328,30 @@ async function levarPendentes(ctx, meses) {
   return levados ? `${levados} processo(s) pendente(s) levado(s) para ${destino.aba.name}.` : criada;
 }
 
+// Grava a data de hoje na coluna J das linhas informadas (e o título, se faltar).
+async function datar(ctx, aba, linhas) {
+  const titulo = aba.getRange("J1").load("values");
+  await ctx.sync();
+  if (!String(titulo.values[0][0]).trim()) titulo.values = [["Data Cadastro"]];
+  linhas.forEach(n => {
+    const data = aba.getRange(`J${n}`);
+    data.values = [[hojeExcel()]];
+    data.numberFormat = [[FORMATO_DATA]];
+  });
+}
+
+// Lançamento feito direto na planilha não tem data: no mês atual, recebe a do dia em que o sistema o vê.
+async function datarSemData(ctx, meses) {
+  const mes = meses.find(m => m.chave === chaveAtual());
+  if (!mes) return;
+  // exige atendimento e placa, para não datar uma linha que ainda está sendo digitada
+  const sem = mes.linhas.map((l, i) => ({ l, n: i + 2 })).filter(({ l }) => l[1].trim() && l[2].trim() && !l[9].trim());
+  if (!sem.length) return;
+  await datar(ctx, mes.aba, sem.map(x => x.n));
+  await ctx.sync();
+  sem.forEach(({ l }) => l[9] = String(hojeExcel()));
+}
+
 let virada = ""; // último resultado da virada, para a tela cheia também mostrar
 let fila = Promise.resolve(); // uma leitura por vez: duas viradas juntas duplicariam trabalho
 function lerDados() {
@@ -342,6 +370,11 @@ const lerTudo = () => Excel.run(async ctx => {
     }
   } catch (e) {
     virada = "Não consegui levar os pendentes para o mês atual: " + e.message;
+  }
+  try {
+    await datarSemData(ctx, meses);
+  } catch (e) {
+    // não impede a consulta; tenta de novo na próxima leitura
   }
   const registros = extrair(meses);
   const abas = ctx.workbook.worksheets; // já carregadas pelo lerMeses
@@ -418,12 +451,7 @@ async function gravar(dados, original) {
     const valores = CAMPOS.map(c => (c === "atendimento" || c === "idUnico") && /^\d{1,15}$/.test(dados[c]) ? Number(dados[c]) : dados[c]);
     aba.getRange(`A${linha}:H${linha}`).values = [valores];
     if (!atual) {
-      const titulo = aba.getRange("J1").load("values");
-      await ctx.sync();
-      if (!String(titulo.values[0][0]).trim()) titulo.values = [["Data Cadastro"]];
-      const data = aba.getRange(`J${linha}`);
-      data.values = [[hojeExcel()]];
-      data.numberFormat = [[FORMATO_DATA]];
+      await datar(ctx, aba, [linha]);
     }
     aba.load("name");
     await ctx.sync();
@@ -558,7 +586,6 @@ function preencherListas() {
   const status = unicos([...STATUS, ...(extras[1].length ? extras[1] : doDados("status"))]);
   const lojas = extras[2].length ? unicos(extras[2]) : unicos(doDados("loja").map(l => l.toUpperCase()));
   opcoes("tipo", tipos, "Selecione");
-  opcoes("status", status, "Selecione");
   opcoes("fStatus", status, "Todos os status");
   opcoes("fLoja", lojas, "Todas as lojas");
   $("lojas").replaceChildren(...lojas.map(v => new Option(v)));
@@ -656,7 +683,7 @@ function desenharLista() {
     const selo = elemento("span", r.status.startsWith("FINALIZADO") ? "selo fim" : "selo", r.status);
     status.title = r.status;
     status.append(selo);
-    topo.append(celula("span", "placa", r.placa), status);
+    topo.append(celula("span", "placa", r.placa), celula("span", "mini id", r.idUnico), status);
     cartao.append(celula("div", "mini atendimento", r.atendimento), topo, celula("div", "", r.cliente),
       celula("div", "mini", r.tipo),
       celula("div", "mini", r.loja), celula("div", "mini data", r.cadastro), celula("div", "mini", r.mes));
@@ -752,7 +779,6 @@ function novo() {
   editando = null;
   desarmarExcluir();
   $("form").reset();
-  $("status").value = "ANDAMENTO DETRAN";
   $("titulo").textContent = `Novo processo (vai para ${nomeAtual()})`;
   $("salvar").textContent = "Salvar";
   desenharLista();
@@ -761,10 +787,9 @@ function novo() {
 function abrir(r) {
   editando = r;
   desarmarExcluir();
-  ["tipo", "status"].forEach(c => { // valor antigo que saiu da lista continua selecionável
-    if (r[c] && ![...$(c).options].some(o => o.value === r[c])) $(c).append(new Option(r[c], r[c]));
-  });
-  CAMPOS.forEach(c => $(c).value = r[c]);
+  // tipo antigo que saiu da lista continua selecionável
+  if (r.tipo && ![...$("tipo").options].some(o => o.value === r.tipo)) $("tipo").append(new Option(r.tipo, r.tipo));
+  DIGITADOS.forEach(c => $(c).value = r[c]);
   $("titulo").textContent = `Alterando o atendimento ${r.atendimento} (${r.mes})`;
   $("salvar").textContent = "Salvar alteração";
   avisar("");
@@ -829,7 +854,9 @@ async function atualizarSozinho() {
 $("form").onsubmit = async ev => {
   ev.preventDefault();
   const dados = {};
-  CAMPOS.forEach(c => dados[c] = $(c).value.trim());
+  DIGITADOS.forEach(c => dados[c] = $(c).value.trim());
+  // processo novo entra em ANDAMENTO DETRAN; na alteração o status só muda pelo botão Finalizar
+  dados.status = (editando && editando.status) || STATUS[0];
   dados.placa = dados.placa.toUpperCase();
   dados.chassi = dados.chassi.toUpperCase();
   dados.loja = dados.loja.toUpperCase();
@@ -875,7 +902,17 @@ $("excluir").onclick = async () => {
 };
 $("abaForm").onclick = () => mostrar(false);
 $("abaLista").onclick = () => { mostrar(true); avisar(""); carregar(); };
-$("atualizar").onclick = carregar;
+$("atualizar").onclick = async () => {
+  const b = $("atualizar");
+  b.disabled = true;
+  b.classList.add("girando");
+  b.textContent = "Atualizando...";
+  // meio segundo no mínimo, para o giro ser percebido mesmo quando a leitura é instantânea
+  await Promise.all([carregar(), new Promise(r => setTimeout(r, 500))]);
+  b.disabled = false;
+  b.classList.remove("girando");
+  b.textContent = "Atualizar";
+};
 document.querySelectorAll(".cab span[data-ordem]").forEach(e => {
   e.onclick = () => escolherOrdem(e);
   e.onkeydown = ev => {

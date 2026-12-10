@@ -143,7 +143,7 @@
     </div>
     <label for="idUnico">Id Único Auto (opcional)</label><input id="idUnico" inputmode="numeric" maxlength="15">
     <label for="chassi">Chassi</label><input id="chassi" required maxlength="17">
-    <label for="cliente">Cliente</label><input id="cliente" required list="clientes"><datalist id="clientes"></datalist>
+    <label for="cliente">Cliente</label><input id="cliente" required>
     <label for="tipo">Tipo de processo</label><select id="tipo" required></select>
     <label for="status">Status</label><select id="status" required></select>
     <label for="loja">Loja</label><input id="loja" required list="lojas"><datalist id="lojas"></datalist>
@@ -535,7 +535,8 @@ function preencherListas() {
   const mesResumo = $("rMes").value;
   $("rMes").replaceChildren(...[...sel.options].map(o => new Option(o.text, o.value)));
   $("rMes").value = mesResumo;
-  const tipos = extras[0].length ? unicos(extras[0]) : unicos([...TIPOS, ...doDados("tipo")]);
+  const tipos = (extras[0].length ? unicos(extras[0]) : unicos([...TIPOS, ...doDados("tipo")]))
+    .sort((a, b) => a.localeCompare(b, "pt"));
   const status = unicos([...STATUS, ...(extras[1].length ? extras[1] : doDados("status"))]);
   const lojas = extras[2].length ? unicos(extras[2]) : unicos(doDados("loja").map(l => l.toUpperCase()));
   opcoes("tipo", tipos, "Selecione");
@@ -543,7 +544,6 @@ function preencherListas() {
   opcoes("fStatus", status, "Todos os status");
   opcoes("fLoja", lojas, "Todas as lojas");
   $("lojas").replaceChildren(...lojas.map(v => new Option(v)));
-  $("clientes").replaceChildren(...[...new Set(registros.map(r => r.cliente))].map(v => new Option(v)));
 }
 
 function elemento(tag, classe, texto) {

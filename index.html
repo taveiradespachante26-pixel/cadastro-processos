@@ -156,21 +156,36 @@ const MAXIMO = 5000; // ponytail: linhas lidas por mês; aumentar se um mês pas
 const $ = id => document.getElementById(id);
 let registros = [];
 let extras = [[], [], []]; // aba LISTAS: tipos, status, lojas
+let abasDeMes = []; // [{ nome, chave }] em ordem de calendário
+let avisado = "";
 let editando = null; // registro como estava quando foi aberto
 
 /* ---------- planilha ---------- */
-const ehMes = nome => MESES.includes(nome.trim().toUpperCase());
+// Abas de mês: "JANEIRO-27" (ou sem ano, como as antigas, que são de 2026).
+const ANO_SEM_SUFIXO = 2026;
+function chaveMes(nome) { // número que cresce com o tempo; null se não for aba de mês
+  const m = nome.trim().toUpperCase().match(/^([A-ZÇ]+)(?:\s*[-\/ ]\s*(\d{2}|\d{4}))?$/);
+  if (!m || !MESES.includes(m[1])) return null;
+  const ano = !m[2] ? ANO_SEM_SUFIXO : m[2].length === 2 ? 2000 + Number(m[2]) : Number(m[2]);
+  return ano * 12 + MESES.indexOf(m[1]);
+}
 // Data de Brasília, independente do fuso do computador.
-const mesAtual = () => MESES[new Date(Date.now() - 3 * 3600000).getUTCMonth()];
+function chaveAtual() {
+  const d = new Date(Date.now() - 3 * 3600000);
+  return d.getUTCFullYear() * 12 + d.getUTCMonth();
+}
+const nomeNovo = chave => `${MESES[chave % 12]}-${String(Math.floor(chave / 12)).slice(2)}`;
 
 async function lerMeses(ctx) {
   const abas = ctx.workbook.worksheets;
   abas.load("items/name");
   await ctx.sync();
-  const meses = abas.items.filter(a => ehMes(a.name))
-    .map(aba => ({ aba, faixa: aba.getRange(`A2:H${MAXIMO}`).load("values") }));
+  const meses = abas.items.filter(a => chaveMes(a.name) !== null)
+    .map(aba => ({ aba, chave: chaveMes(aba.name), faixa: aba.getRange(`A2:H${MAXIMO}`).load("values") }))
+    .sort((a, b) => a.chave - b.chave);
   await ctx.sync();
-  return meses.map(m => ({ aba: m.aba, linhas: m.faixa.values.map(l => l.map(v => String(v))) })); // values: número exato, sem "####"
+  // values: número exato, sem "####"
+  return meses.map(m => ({ aba: m.aba, chave: m.chave, linhas: m.faixa.values.map(l => l.map(v => String(v))) }));
 }
 
 const extrair = meses => meses.flatMap(m => m.linhas.map((l, i) => {
@@ -179,8 +194,90 @@ const extrair = meses => meses.flatMap(m => m.linhas.map((l, i) => {
   return r;
 }).filter(r => r.atendimento || r.placa));
 
-const lerDados = () => Excel.run(async ctx => {
-  const registros = extrair(await lerMeses(ctx));
+// Mês novo: copia o layout do mês mais recente e apaga os dados.
+async function criarMes(ctx, meses) {
+  if (!meses.length) throw new Error("Não achei nenhuma aba de mês (ex.: DEZEMBRO).");
+  const nova = meses[meses.length - 1].aba.copy("End");
+  nova.name = nomeNovo(chaveAtual());
+  nova.visibility = "Visible";
+  await ctx.sync();
+  nova.autoFilter.load("enabled");
+  await ctx.sync();
+  if (nova.autoFilter.enabled) nova.autoFilter.clearCriteria();
+  nova.getRange(`A2:J${MAXIMO}`).clear("Contents");
+  await ctx.sync();
+  return { aba: nova, chave: chaveAtual(), linhas: [] };
+}
+
+/* ---------- virada do mês ----------
+   Tudo que não está FINALIZADO DETRAN sai dos meses passados e vai para o mês atual.
+   Só apaga da origem uma linha que já foi lida de volta, idêntica, no destino. */
+const pendente = l => (String(l[1]).trim() || String(l[2]).trim()) && String(l[6]).trim().toUpperCase() !== STATUS[1];
+const assinatura = l => l.slice(0, CAMPOS.length).map(v => String(v).trim()).join("|");
+
+async function levarPendentes(ctx, meses) {
+  const antigos = meses.filter(m => m.chave < chaveAtual() && m.linhas.some(pendente));
+  if (!antigos.length) return "";
+  const destino = meses.find(m => m.chave === chaveAtual()) || await criarMes(ctx, meses);
+  const ler = async aba => {
+    const faixa = aba.getRange(`A2:J${MAXIMO}`).load("values");
+    await ctx.sync();
+    return faixa.values;
+  };
+
+  const noDestino = await ler(destino.aba);
+  const jaTem = new Set(noDestino.filter(pendente).map(assinatura));
+  let proxima = 2;
+  noDestino.forEach((l, i) => { if (l.slice(1).some(v => String(v).trim())) proxima = i + 3; });
+  const novas = [];
+  for (const m of antigos) novas.push(...(await ler(m.aba)).filter(l => pendente(l) && !jaTem.has(assinatura(l))));
+  if (novas.length) {
+    destino.aba.getRange(`A${proxima}:J${proxima + novas.length - 1}`).values = novas;
+    await ctx.sync();
+  }
+
+  const chegaram = new Set((await ler(destino.aba)).filter(pendente).map(assinatura));
+  let levados = 0;
+  for (const m of antigos) {
+    const linhas = await ler(m.aba);
+    let ultima = 1, apagou = 0;
+    linhas.forEach((l, i) => {
+      if (l.some(v => String(v).trim())) ultima = i + 2;
+      if (pendente(l) && chegaram.has(assinatura(l))) {
+        m.aba.getRange(`A${i + 2}:J${i + 2}`).clear("Contents");
+        apagou++;
+      }
+    });
+    // fecha os buracos: a ordenação por atendimento deixa as linhas vazias no fim
+    if (apagou) m.aba.getRange(`A2:J${ultima}`).sort.apply([{ key: 1, ascending: true }]);
+    levados += apagou;
+  }
+  await ctx.sync();
+  destino.aba.load("name");
+  await ctx.sync();
+  return levados ? `${levados} processo(s) pendente(s) levado(s) para ${destino.aba.name}.` : "";
+}
+
+let virada = ""; // último resultado da virada, para a tela cheia também mostrar
+let fila = Promise.resolve(); // uma leitura por vez: duas viradas juntas duplicariam trabalho
+function lerDados() {
+  const vez = fila.then(lerTudo);
+  fila = vez.catch(() => {});
+  return vez;
+}
+
+const lerTudo = () => Excel.run(async ctx => {
+  let meses = await lerMeses(ctx);
+  try {
+    const resultado = await levarPendentes(ctx, meses);
+    if (resultado) {
+      virada = resultado;
+      meses = await lerMeses(ctx);
+    }
+  } catch (e) {
+    virada = "Não consegui levar os pendentes para o mês atual: " + e.message;
+  }
+  const registros = extrair(meses);
   const abas = ctx.workbook.worksheets; // já carregadas pelo lerMeses
   const aba = abas.items.find(a => a.name.trim().toUpperCase() === "LISTAS");
   let linhas = [];
@@ -190,7 +287,7 @@ const lerDados = () => Excel.run(async ctx => {
     linhas = faixa.values.map(l => l.map(v => String(v)));
   }
   const extras = [0, 1, 2].map(i => linhas.map(l => l[i].trim().toUpperCase()).filter(Boolean));
-  return { registros, extras };
+  return { registros, extras, abas: meses.map(m => ({ nome: m.aba.name, chave: m.chave })), virada };
 });
 
 // Finalizar mexe só na célula do status e confere o resultado lendo de volta.
@@ -235,20 +332,7 @@ async function gravar(dados, original) {
       aba = meses.find(m => m.aba.name === atual.mes).aba;
       linha = atual.linha;
     } else {
-      const mes = mesAtual();
-      let alvo = meses.find(m => m.aba.name.trim().toUpperCase() === mes);
-      if (!alvo) {
-        if (!meses.length) throw new Error("Não achei nenhuma aba de mês (ex.: DEZEMBRO).");
-        // Mês novo: copia o layout da última aba de mês e apaga os dados.
-        const nova = meses[meses.length - 1].aba.copy("End");
-        nova.name = mes;
-        await ctx.sync();
-        nova.autoFilter.load("enabled");
-        await ctx.sync();
-        if (nova.autoFilter.enabled) nova.autoFilter.clearCriteria();
-        nova.getRange(`A2:I${MAXIMO}`).clear("Contents");
-        alvo = { aba: nova, linhas: [] };
-      }
+      const alvo = meses.find(m => m.chave === chaveAtual()) || await criarMes(ctx, meses);
       aba = alvo.aba;
       linha = 2;
       alvo.linhas.forEach((l, i) => { if (l.slice(1).some(v => v.trim())) linha = i + 3; });
@@ -281,11 +365,14 @@ function opcoes(id, itens, vazio) {
 const doDados = campo => [...new Set(registros.map(r => r[campo]).filter(Boolean))];
 const unicos = lista => [...new Set(lista)];
 
+const nomeAtual = () => (abasDeMes.find(a => a.chave === chaveAtual()) || { nome: nomeNovo(chaveAtual()) }).nome;
+
 function preencherListas() {
-  const sel = $("fMes"), escolhido = sel.options.length ? sel.value : mesAtual();
-  const meses = [...new Set([mesAtual(), ...registros.map(r => r.mes.trim().toUpperCase())])];
+  const sel = $("fMes"), antes = sel.options.length ? sel.value : null;
+  const meses = abasDeMes.map(a => a.nome); // já em ordem de calendário
+  if (!meses.includes(nomeAtual())) meses.push(nomeAtual());
   sel.replaceChildren(...meses.map(m => new Option(m, m)), new Option("Todos os meses", ""));
-  sel.value = escolhido;
+  sel.value = antes === "" || meses.includes(antes) ? antes : nomeAtual();
   const tipos = extras[0].length ? unicos(extras[0]) : unicos([...TIPOS, ...doDados("tipo")]);
   const status = unicos([...STATUS, ...(extras[1].length ? extras[1] : doDados("status"))]);
   const lojas = extras[2].length ? unicos(extras[2]) : unicos(doDados("loja").map(l => l.toUpperCase()));
@@ -306,7 +393,7 @@ function elemento(tag, classe, texto) {
 
 function desenharLista() {
   const mes = $("fMes").value; // vazio = todos os meses
-  const doMes = registros.filter(r => !mes || r.mes.trim().toUpperCase() === mes);
+  const doMes = registros.filter(r => !mes || r.mes === mes);
   const quantos = s => doMes.filter(r => r.status === s).length;
   $("nAndamento").textContent = quantos("ANDAMENTO DETRAN");
   $("nFinalizado").textContent = quantos("FINALIZADO DETRAN");
@@ -382,7 +469,7 @@ function novo() {
   editando = null;
   $("form").reset();
   $("status").value = "ANDAMENTO DETRAN";
-  $("titulo").textContent = `Novo processo (vai para ${mesAtual()})`;
+  $("titulo").textContent = `Novo processo (vai para ${nomeAtual()})`;
   $("salvar").textContent = "Salvar";
   desenharLista();
 }
@@ -400,11 +487,20 @@ function abrir(r) {
   desenharLista();
 }
 
+function aplicar(d) {
+  ({ registros, extras } = d);
+  abasDeMes = d.abas;
+  preencherListas();
+  desenharLista();
+  if (d.virada && d.virada !== avisado) {
+    avisado = d.virada;
+    avisar(d.virada, d.virada.startsWith("Não") ? "erro" : "ok");
+  }
+}
+
 async function carregar() {
   try {
-    ({ registros, extras } = await ponte.ler());
-    preencherListas();
-    desenharLista();
+    aplicar(await ponte.ler());
   } catch (e) {
     avisar("Não consegui ler a planilha: " + e.message, "erro");
   }
@@ -436,11 +532,7 @@ async function atualizarSozinho() {
   atualizando = true;
   try {
     const novos = await ponte.ler();
-    if (JSON.stringify(novos) !== JSON.stringify({ registros, extras })) {
-      ({ registros, extras } = novos);
-      preencherListas();
-      desenharLista();
-    }
+    if (JSON.stringify([novos.registros, novos.extras, novos.abas]) !== JSON.stringify([registros, extras, abasDeMes])) aplicar(novos);
   } catch (e) {
     // falha passageira (ex.: célula em edição): tenta de novo no próximo ciclo
   } finally {

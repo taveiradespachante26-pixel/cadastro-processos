@@ -183,7 +183,7 @@ const CAMPOS = ["idUnico","atendimento","placa","chassi","cliente","tipo","statu
 const TIPOS = ["INTENÇÃO DE VENDA","INTENÇÃO VENDA REPASSE","CONVERSAO CRV","TRANSFERENCIA",
   "INCLUSÃO DE GRAVAME","BAIXA DE GRAVAME","BAIXA DE GRAVAME TRIBUTARIO","REEMISÃO CRV","GRAVAR/SUBSTITUIR MOTOR"];
 const STATUS = ["ANDAMENTO DETRAN","FINALIZADO DETRAN"];
-const MAXIMO = 5000; // ponytail: linhas lidas por mês; aumentar se um mês passar disso
+const MAXIMO = 5000; // ponytail: teto de linhas por mês; aumentar se um mês passar disso
 
 const $ = id => document.getElementById(id);
 let registros = [];
@@ -213,16 +213,30 @@ const hojeExcel = () => Math.floor((Date.now() - 3 * 3600000) / 864e5) + 25569;
 const dataBR = v => /^\d{5}(\.\d+)?$/.test(v)
   ? new Date((Math.floor(v) - 25569) * 864e5).toLocaleDateString("pt-BR", { timeZone: "UTC" }) : v;
 
+// Lê A:J só até a última linha preenchida de cada aba: ler 5.000 linhas vazias por mês
+// pesaria cada vez mais e estouraria o limite de resposta do Excel Online.
+async function lerLinhas(ctx, abas) {
+  const usadas = abas.map(a => a.getUsedRangeOrNullObject(true).load("rowIndex,rowCount"));
+  await ctx.sync();
+  const faixas = abas.map((a, i) => {
+    const u = usadas[i];
+    const ultima = u.isNullObject ? 2 : Math.min(MAXIMO, Math.max(2, u.rowIndex + u.rowCount));
+    return a.getRange(`A2:J${ultima}`).load("values");
+  });
+  await ctx.sync();
+  return faixas.map(f => f.values);
+}
+
 async function lerMeses(ctx) {
   const abas = ctx.workbook.worksheets;
   abas.load("items/name");
   await ctx.sync();
   const meses = abas.items.filter(a => chaveMes(a.name) !== null)
-    .map(aba => ({ aba, chave: chaveMes(aba.name), faixa: aba.getRange(`A2:J${MAXIMO}`).load("values") }))
+    .map(aba => ({ aba, chave: chaveMes(aba.name) }))
     .sort((a, b) => a.chave - b.chave);
-  await ctx.sync();
+  const valores = await lerLinhas(ctx, meses.map(m => m.aba));
   // values: número exato, sem "####"
-  return meses.map(m => ({ aba: m.aba, chave: m.chave, linhas: m.faixa.values.map(l => l.map(v => String(v))) }));
+  return meses.map((m, i) => ({ ...m, linhas: valores[i].map(l => l.map(v => String(v))) }));
 }
 
 const extrair = meses => meses.flatMap(m => m.linhas.map((l, i) => {
@@ -266,11 +280,7 @@ async function levarPendentes(ctx, meses) {
   }
   if (!antigos.length) return criada;
   destino = destino || await criarMes(ctx, meses);
-  const ler = async aba => {
-    const faixa = aba.getRange(`A2:J${MAXIMO}`).load("values");
-    await ctx.sync();
-    return faixa.values;
-  };
+  const ler = async aba => (await lerLinhas(ctx, [aba]))[0];
 
   const noDestino = await ler(destino.aba);
   const jaTem = new Set(noDestino.filter(pendente).map(assinatura));

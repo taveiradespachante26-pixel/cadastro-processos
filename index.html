@@ -33,8 +33,8 @@
   .selo.fim { background: #dff3e3; color: #14602a; }
   .mini { font-size: 12px; color: #66758a; margin-top: 2px; }
   [hidden] { display: none !important; }
-  .item.selecionado { background: #ece6f8; box-shadow: inset 4px 0 0 #7e57c2; }
-  .item.selecionado .cartao { border-color: #b9a6e3; background: #ece6f8; }
+  .item.selecionado, .item.finalizando, .cheia .item.finalizando { background: #eaf5ec; box-shadow: inset 4px 0 0 #1e7d3a; }
+  .item.selecionado .cartao, .item.finalizando .cartao { border-color: #9fcfac; background: #eaf5ec; }
   .finalizar { width: 100%; margin-top: 4px; padding: 6px; border-radius: 6px; border: 1px solid #1e7d3a; background: #fff; color: #14602a; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
   .finalizar.confirmar { background: #1e7d3a; color: #fff; }
   #indicadores, .cab, #ampliar { display: none; }
@@ -82,14 +82,18 @@
   .cheia .cartao .mini { margin: 0; font-size: 13px; color: #44546a; }
   .cheia .cartao .atendimento { font-weight: 600; color: #1b2430; }
   .cheia .item:hover { background: #eef4fd; }
+  .cheia .item.selecionado, .cheia .item.finalizando { background: #eaf5ec; }
+  .cheia .item.selecionado .cartao, .cheia .item.finalizando .cartao { background: transparent; }
   .acao:empty { display: none; }
   .cheia .acao:empty { display: flex; }
   /* telas menores (notebook): formulário mais estreito e grade mais compacta */
   @media (max-width: 1600px) {
-    .cheia { --colunas: minmax(102px, 1.1fr) minmax(80px, 1fr) minmax(84px, .9fr) minmax(142px, 1.4fr) minmax(56px, 3fr) minmax(120px, 2.2fr) minmax(48px, 2fr) minmax(88px, .9fr) minmax(74px, .9fr); --acao: 90px; }
-    .cheia main { grid-template-columns: minmax(250px, 0.65fr) 3fr; }
+    .cheia { --colunas: minmax(102px, 1.1fr) minmax(80px, 1fr) minmax(84px, .9fr) minmax(142px, 1.4fr) minmax(56px, 3fr) minmax(120px, 2.2fr) minmax(48px, 2fr) minmax(86px, .9fr) minmax(88px, .9fr); --acao: 90px; }
+    .cheia main { grid-template-columns: minmax(240px, 0.62fr) 3fr; gap: 10px; padding-left: 16px; padding-right: 16px; }
     .cheia .cab span, .cheia .cel { padding: 8px 6px; font-size: 12px; }
     .cheia .cartao .mini, .cheia .cartao .placa { font-size: 12px; }
+    .cheia .idNovo { font-size: 11px; padding: 4px 2px; }
+    .cheia .item.finalizando .cel.id { padding: 6px 2px; }
     .cheia .selo { font-size: 10px; padding: 2px 6px; }
   }
   /* ---- tela Resumo (só na tela cheia) ---- */
@@ -117,14 +121,27 @@
   #excluir { width: 100%; margin-top: 16px; padding: 8px; border-radius: 6px; border: 1px solid #b3261e; background: #fff; color: #8f1d14; font: inherit; font-weight: 600; cursor: pointer; }
   #excluir.confirmar { background: #b3261e; color: #fff; }
   /* processo parado (o selecionado continua lilás) */
-  .item.parado:not(.selecionado) { background: #fde8e6; box-shadow: inset 4px 0 0 #c62828; }
-  .item.parado:not(.selecionado) .cartao { border-color: #e5a29d; background: #fde8e6; }
-  .cheia .item.parado:not(.selecionado) .cartao { background: transparent; }
+  .item.parado:not(.selecionado):not(.finalizando) { background: #fde8e6; box-shadow: inset 4px 0 0 #c62828; }
+  .item.parado:not(.selecionado):not(.finalizando) .cartao { border-color: #e5a29d; background: #fde8e6; }
+  .cheia .item.parado:not(.selecionado):not(.finalizando) .cartao { background: transparent; }
   .item.parado .cartao .data { color: #b3261e; font-weight: 700; }
   /* Atualizar: ícone girando enquanto lê a planilha */
   #atualizar.girando::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 6px; vertical-align: -1px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: girar .7s linear infinite; }
   #atualizar.girando:disabled { opacity: 1; }
   @keyframes girar { to { transform: rotate(1turn); } }
+  /* campo do Id Único e botões na linha sendo finalizada */
+  .cartao:focus-visible { outline: 2px solid #1e7d3a; outline-offset: -2px; }
+  .idNovo { width: 100%; min-width: 0; padding: 4px 5px; font: 600 12px "Segoe UI", system-ui, sans-serif; border: 2px solid #1e7d3a; border-radius: 5px; }
+  .idNovo:focus { outline: none; }
+  .cheia .item.finalizando .cel.id { padding: 6px 3px; overflow: visible; }
+  .cheia .item.finalizando .cel.acao { gap: 3px; padding: 4px 3px; }
+  .cheia .item.finalizando .acao .finalizar { width: auto; flex: 1; padding: 6px 2px; font-size: 11px; }
+  .cheia .item.finalizando .acao .desistir { flex: none; width: 24px; border-color: #b3261e; color: #8f1d14; }
+  .desistir { border-color: #b3261e; color: #8f1d14; }
+  /* cartões do topo: destaque ao passar o mouse (são clicáveis: filtram a grade) */
+  .cheia #indicadores button { transition: transform .15s, box-shadow .15s, background-color .15s; }
+  .cheia #indicadores button:hover { transform: translateY(-3px); box-shadow: 0 6px 16px rgba(31, 78, 140, .22); background: #eef4fd; border-color: #2f7de1; }
+  .cheia #indicadores button:active { transform: translateY(-1px); }
 </style>
 </head>
 <body>
@@ -150,7 +167,6 @@
       <div><label for="atendimento">Atendimento</label><input id="atendimento" required inputmode="numeric"></div>
       <div><label for="placa">Placa</label><input id="placa" required maxlength="7"></div>
     </div>
-    <label for="idUnico">Id Único Auto (opcional)</label><input id="idUnico" inputmode="numeric" maxlength="15">
     <label for="chassi">Chassi</label><input id="chassi" required maxlength="17">
     <label for="cliente">Cliente</label><input id="cliente" required>
     <label for="tipo">Tipo de processo</label><select id="tipo" required></select>
@@ -194,7 +210,8 @@ const STATUS = ["ANDAMENTO DETRAN","FINALIZADO DETRAN"];
 const DIAS_PARADO = 7; // não finalizado há MAIS dias ÚTEIS que isso, desde o cadastro, fica em vermelho
 // Dias sem análise no Detran que caem sempre na mesma data (dd/mm): nacionais e de Goiânia.
 const FERIADOS_FIXOS = ["01/01","21/04","01/05","24/05","07/09","12/10","24/10","02/11","15/11","20/11","25/12"];
-const DIGITADOS = CAMPOS.filter(c => c !== "status"); // o status não é digitado no formulário
+// status e Id Único não são digitados no formulário: vêm do botão Finalizar, na linha
+const DIGITADOS = CAMPOS.filter(c => c !== "status" && c !== "idUnico");
 const MAXIMO = 5000; // ponytail: teto de linhas por mês; aumentar se um mês passar disso
 
 const $ = id => document.getElementById(id);
@@ -389,8 +406,9 @@ const lerTudo = () => Excel.run(async ctx => {
   return { registros, extras, abas: meses.map(m => ({ nome: m.aba.name, chave: m.chave })), virada };
 });
 
-// Finalizar mexe só na célula do status e confere o resultado lendo de volta.
-async function finalizarProcesso(original) {
+// Finalizar mexe só no status (e no Id Único, se informado) e confere o resultado lendo de volta.
+async function finalizarProcesso(original, idUnico) {
+  idUnico = idUnico ?? original.idUnico;
   return Excel.run(async ctx => {
     const meses = await lerMeses(ctx);
     const mes = meses.find(m => m.aba.name === original.mes);
@@ -401,10 +419,17 @@ async function finalizarProcesso(original) {
     const alvo = STATUS[1];
     const coluna = String.fromCharCode(65 + CAMPOS.indexOf("status"));
     const celula = mes.aba.getRange(`${coluna}${atual.linha}`);
+    const celulaId = mes.aba.getRange(`A${atual.linha}`);
+    const mudouId = idUnico !== original.idUnico;
+    if (mudouId) celulaId.values = [[idUnico && Number(idUnico)]];
     celula.values = [[alvo]];
     await ctx.sync();
     celula.load("values");
+    celulaId.load("values");
     await ctx.sync();
+    if (mudouId && String(celulaId.values[0][0]) !== idUnico) {
+      throw new Error(`A planilha não aceitou o Id Único (${original.mes}, célula A${atual.linha}). Veja se a célula está protegida.`);
+    }
     if (String(celula.values[0][0]).trim().toUpperCase() !== alvo) {
       throw new Error(`A planilha não aceitou a alteração (${original.mes}, célula ${coluna}${atual.linha}). Veja se a célula está protegida.`);
     }
@@ -671,8 +696,14 @@ function desenharLista() {
   } else ordenar(achados);
   $("total").textContent = `${achados.length} processo(s)` + (achados.length > 100 ? ", mostrando 100" : "");
   $("lista").replaceChildren(...achados.slice(0, 100).map(r => {
-    const cartao = elemento("button", "cartao");
-    cartao.type = "button";
+    const cartao = elemento("div", "cartao");
+    cartao.setAttribute("role", "button");
+    cartao.tabIndex = 0;
+    cartao.onkeydown = ev => {
+      if (ev.target !== cartao || (ev.key !== "Enter" && ev.key !== " ")) return;
+      ev.preventDefault();
+      abrir(r);
+    };
     const celula = (tag, classe, texto) => {
       const e = elemento(tag, "cel " + classe, texto);
       e.title = texto; // texto completo ao passar o mouse
@@ -689,6 +720,7 @@ function desenharLista() {
       celula("div", "mini", r.loja), celula("div", "mini data", r.cadastro), celula("div", "mini", r.mes));
     cartao.onclick = () => abrir(r);
     const item = elemento("div", "item");
+    item.dataset.chave = chaveLinha(r);
     if (editando && editando.mes === r.mes && editando.linha === r.linha) item.classList.add("selecionado");
     item.append(cartao);
     const dias = diasParado(r);
@@ -734,29 +766,60 @@ function verResumo(abrir) {
   }
 }
 
-// Dois cliques para não finalizar sem querer (confirm() não funciona em suplemento).
+// Finalizar abre o campo do Id Único na própria linha; Enter ou Confirmar grava, Esc ou ✕ desiste.
+// A confirmação também evita finalizar sem querer (confirm() não funciona em suplemento).
 function botaoFinalizar(r) {
   const b = elemento("button", "finalizar", "Finalizar");
   b.type = "button";
-  b.onclick = async () => {
-    if (!b.classList.contains("confirmar")) {
-      b.classList.add("confirmar");
-      b.textContent = "Confirmar?";
-      setTimeout(() => { b.classList.remove("confirmar"); b.textContent = "Finalizar"; }, 6000);
-      return;
-    }
+  let campo;
+  const confirmar = async () => {
+    if (b.disabled) return;
+    const idUnico = campo.value;
     b.disabled = true;
     try {
-      const onde = await ponte.finalizar(r);
-      avisar(`Atendimento ${r.atendimento} (${r.placa}) finalizado na planilha (${onde}).`);
+      const onde = await ponte.finalizar(r, idUnico);
+      avisar(`Atendimento ${r.atendimento} (${r.placa}) finalizado na planilha (${onde})${idUnico ? `, Id Único ${idUnico}` : ""}.`);
       if (editando && editando.mes === r.mes && editando.linha === r.linha) novo();
     } catch (e) {
       avisar(e.message, "erro");
     }
     await carregar();
   };
+  b.onclick = () => {
+    if (b.classList.contains("confirmar")) return confirmar();
+    if (document.querySelector(".item.finalizando")) { // só uma linha aberta por vez
+      desenharLista();
+      return [...$("lista").querySelectorAll(".item")].find(i => i.dataset.chave === chaveLinha(r)).querySelector(".finalizar").click();
+    }
+    const item = b.closest(".item"), celulaId = item.querySelector(".id");
+    campo = elemento("input", "idNovo");
+    campo.value = r.idUnico;
+    campo.maxLength = 15;
+    campo.inputMode = "numeric";
+    campo.placeholder = "Id Único";
+    campo.setAttribute("aria-label", `Id Único do atendimento ${r.atendimento}`);
+    campo.oninput = () => campo.value = campo.value.replace(/[^0-9]/g, "");
+    campo.onclick = ev => ev.stopPropagation(); // não abre o processo no formulário
+    campo.onkeydown = ev => {
+      ev.stopPropagation();
+      if (ev.key === "Enter") confirmar();
+      if (ev.key === "Escape") desenharLista();
+    };
+    celulaId.replaceChildren(campo);
+    const desistir = elemento("button", "finalizar desistir", "✕");
+    desistir.type = "button";
+    desistir.title = "Desistir";
+    desistir.onclick = desenharLista;
+    b.classList.add("confirmar");
+    b.textContent = "Confirmar";
+    b.after(desistir);
+    item.classList.add("finalizando");
+    campo.focus();
+  };
   return b;
 }
+
+const chaveLinha = r => `${r.mes}|${r.linha}`;
 
 function mostrar(consulta) {
   $("form").hidden = consulta;
@@ -818,13 +881,12 @@ async function carregar() {
 }
 
 // Enquanto digita, descarta o que o campo não aceita.
-const PERMITIDO = { atendimento: /[^0-9]/g, idUnico: /[^0-9]/g, placa: /[^A-Z0-9]/g, chassi: /[^A-Z0-9]/g };
+const PERMITIDO = { atendimento: /[^0-9]/g, placa: /[^A-Z0-9]/g, chassi: /[^A-Z0-9]/g };
 Object.entries(PERMITIDO).forEach(([id, fora]) =>
   $(id).addEventListener("input", () => $(id).value = $(id).value.toUpperCase().replace(fora, "")));
 
 function conferir(d) {
   if (!/^\d+$/.test(d.atendimento)) return "Atendimento aceita apenas números.";
-  if (!/^\d*$/.test(d.idUnico)) return "Id Único Auto aceita apenas números.";
   if (!/^[A-Z]{3}\d[A-Z0-9]\d{2}$/.test(d.placa)) return "Placa inválida. Use ABC1234 ou ABC1D23.";
   if (!/^[A-Z0-9]{17}$/.test(d.chassi)) return "O chassi precisa ter 17 letras e números.";
   const falta = CAMPOS.find(c => c !== "idUnico" && !d[c]);
@@ -843,7 +905,7 @@ async function atualizarSozinho() {
   atualizando = true;
   try {
     const novos = await ponte.ler();
-    if (JSON.stringify([novos.registros, novos.extras, novos.abas]) !== JSON.stringify([registros, extras, abasDeMes])) aplicar(novos);
+    if (!document.querySelector(".finalizar.confirmar") && JSON.stringify([novos.registros, novos.extras, novos.abas]) !== JSON.stringify([registros, extras, abasDeMes])) aplicar(novos);
   } catch (e) {
     // falha passageira (ex.: célula em edição): tenta de novo no próximo ciclo
   } finally {
@@ -857,6 +919,7 @@ $("form").onsubmit = async ev => {
   DIGITADOS.forEach(c => dados[c] = $(c).value.trim());
   // processo novo entra em ANDAMENTO DETRAN; na alteração o status só muda pelo botão Finalizar
   dados.status = (editando && editando.status) || STATUS[0];
+  dados.idUnico = editando ? editando.idUnico : "";
   dados.placa = dados.placa.toUpperCase();
   dados.chassi = dados.chassi.toUpperCase();
   dados.loja = dados.loja.toUpperCase();
@@ -966,7 +1029,7 @@ function ponteRemota() {
     espera.set(++seq, [resolver, recusar]);
     Office.context.ui.messageParent(JSON.stringify({ id: seq, acao, args }));
   });
-  return { ler: () => pedir("ler", []), gravar: (dados, original) => pedir("gravar", [dados, original]), finalizar: r => pedir("finalizar", [r]), fechamento: mes => pedir("fechamento", [mes]), excluir: r => pedir("excluir", [r]) };
+  return { ler: () => pedir("ler", []), gravar: (dados, original) => pedir("gravar", [dados, original]), finalizar: (r, idUnico) => pedir("finalizar", [r, idUnico]), fechamento: mes => pedir("fechamento", [mes]), excluir: r => pedir("excluir", [r]) };
 }
 
 async function atender(texto) {

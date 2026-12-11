@@ -603,8 +603,8 @@ function avisar(texto, tipo = "ok") {
   clearTimeout(relogioAviso);
   $("aviso").textContent = texto;
   $("aviso").className = tipo;
-  // confirmações somem em 30 s; erros ficam até a próxima ação
-  if (texto && tipo === "ok") relogioAviso = setTimeout(() => avisar(""), 30000);
+  // confirmações somem em 10 s; erros ficam até a próxima ação
+  if (texto && tipo === "ok") relogioAviso = setTimeout(() => avisar(""), 10000);
 }
 
 function opcoes(id, itens, vazio) {

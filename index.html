@@ -54,7 +54,7 @@
   .filtros > * { margin-top: 8px; }
   .filtros > input { margin-top: 0; }
   /* ---- tela cheia: filtros numa linha e grade com cabeçalho e linhas no mesmo molde ---- */
-  .cheia { --colunas: minmax(105px, 1.1fr) minmax(95px, 1fr) minmax(105px, 1fr) minmax(184px, 1.6fr) minmax(62px, 3fr) minmax(136px, 2.4fr) minmax(56px, 2fr) minmax(100px, 1fr) minmax(95px, 1.1fr); --acao: 112px; }
+  .cheia { --colunas: minmax(105px, 1.1fr) minmax(95px, 1fr) minmax(105px, 1fr) 170px minmax(62px, 3fr) minmax(136px, 2.4fr) minmax(56px, 2fr) minmax(100px, 1fr) minmax(95px, 1.1fr); --acao: 112px; }
   .cheia .filtros { display: grid; grid-template-columns: 2.2fr 1fr 1fr 1fr; gap: 8px; }
   .cheia .filtros > * { margin-top: 0; }
   .cheia .filtros .dupla { display: contents; }
@@ -88,7 +88,7 @@
   .cheia .acao:empty { display: flex; }
   /* telas menores (notebook): formulário mais estreito e grade mais compacta */
   @media (max-width: 1600px) {
-    .cheia { --colunas: minmax(102px, 1.1fr) minmax(80px, 1fr) minmax(84px, .9fr) minmax(142px, 1.4fr) minmax(56px, 3fr) minmax(120px, 2.2fr) minmax(48px, 2fr) minmax(86px, .9fr) minmax(88px, .9fr); --acao: 90px; }
+    .cheia { --colunas: minmax(102px, 1.1fr) minmax(80px, 1fr) minmax(84px, .9fr) 140px minmax(56px, 3fr) minmax(120px, 2.2fr) minmax(48px, 2fr) minmax(86px, .9fr) minmax(88px, .9fr); --acao: 90px; }
     .cheia main { grid-template-columns: minmax(240px, 0.62fr) 3fr; gap: 10px; padding-left: 16px; padding-right: 16px; }
     .cheia .cab span, .cheia .cel { padding: 8px 6px; font-size: 12px; }
     .cheia .cartao .mini, .cheia .cartao .placa { font-size: 12px; }
@@ -148,6 +148,7 @@
   textarea:focus { outline: 2px solid #2f7de1; outline-offset: 1px; }
   .obs { display: inline-flex; flex: none; vertical-align: -4px; margin-left: 4px; color: #1f6fd0; }
   /* o ícone nunca é engolido pelas reticências da célula */
+  @media (min-width: 1601px) { .cheia .cel.st { padding-left: 8px; padding-right: 6px; } }
   .cheia .cel.com-obs { display: flex; align-items: flex-start; text-overflow: clip; }
   #dica { position: fixed; z-index: 5; max-width: 320px; background: #1f4e8c; color: #fff; border-radius: 8px; padding: 8px 12px; box-shadow: 0 6px 18px #0004; pointer-events: none; }
   #dica small { display: block; font-size: 11px; font-weight: 700; letter-spacing: .6px; color: #fff; opacity: .8; }
@@ -708,8 +709,9 @@ function iconeObs(texto) {
     const dica = $("dica"), onde = icone.getBoundingClientRect();
     dica.querySelector("b").textContent = texto;
     dica.hidden = false;
-    const cabeEmbaixo = onde.bottom + dica.offsetHeight + 8 < innerHeight;
-    dica.style.top = `${cabeEmbaixo ? onde.bottom + 6 : onde.top - dica.offsetHeight - 6}px`;
+    // abre para cima; só vai para baixo se não couber acima
+    const acima = onde.top - dica.offsetHeight - 6;
+    dica.style.top = `${acima >= 4 ? acima : onde.bottom + 6}px`;
     dica.style.left = `${Math.max(8, Math.min(onde.left - 20, innerWidth - dica.offsetWidth - 8))}px`;
   };
   icone.onmouseenter = icone.onfocus = mostrarDica;
@@ -752,7 +754,7 @@ function desenharLista() {
       return e;
     };
     const topo = elemento("div", "linha");
-    const status = elemento("span", "cel");
+    const status = elemento("span", "cel st");
     const selo = elemento("span", r.status.startsWith("FINALIZADO") ? "selo fim" : "selo", r.status);
     status.title = r.status;
     status.append(selo);

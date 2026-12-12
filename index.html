@@ -314,10 +314,11 @@ async function criarMes(ctx, meses) {
 const pendente = l => (String(l[1]).trim() || String(l[2]).trim()) && String(l[6]).trim().toUpperCase() !== STATUS[1];
 const assinatura = l => l.slice(0, CAMPOS.length).map(v => String(v).trim()).join("|");
 
-async function levarPendentes(ctx, meses) {
+async function levarPendentes(ctx, meses, viva = () => true) {
   const antigos = meses.filter(m => m.chave < chaveAtual() && m.linhas.some(pendente));
   let destino = meses.find(m => m.chave === chaveAtual());
   let criada = "";
+  if (!viva()) return "";
   if (!destino && meses.length && meses[meses.length - 1].chave < chaveAtual()) {
     destino = await criarMes(ctx, meses);
     criada = `Aba ${nomeNovo(chaveAtual())} criada e meses anteriores ocultados.`;
@@ -332,15 +333,18 @@ async function levarPendentes(ctx, meses) {
   noDestino.forEach((l, i) => { if (l.slice(1).some(v => String(v).trim())) proxima = i + 3; });
   const novas = [];
   for (const m of antigos) novas.push(...(await ler(m.aba)).filter(l => pendente(l) && !jaTem.has(assinatura(l))));
+  if (!viva()) return "";
   if (novas.length) {
     destino.aba.getRange(`A${proxima}:J${proxima + novas.length - 1}`).values = novas;
     destino.aba.getRange(`J${proxima}:J${proxima + novas.length - 1}`).numberFormat = novas.map(() => [FORMATO_DATA]);
     await ctx.sync();
   }
 
+  if (!viva()) return "";
   const chegaram = new Set((await ler(destino.aba)).filter(pendente).map(assinatura));
   let levados = 0;
   for (const m of antigos) {
+    if (!viva()) return "";
     const linhas = await ler(m.aba);
     let ultima = 1, apagou = 0;
     linhas.forEach((l, i) => {
@@ -373,29 +377,46 @@ async function datar(ctx, aba, linhas) {
 }
 
 // Lançamento feito direto na planilha não tem data: no mês atual, recebe a do dia em que o sistema o vê.
-async function datarSemData(ctx, meses) {
+async function datarSemData(ctx, meses, viva = () => true) {
   const mes = meses.find(m => m.chave === chaveAtual());
   if (!mes) return;
   // exige atendimento e placa, para não datar uma linha que ainda está sendo digitada
   const sem = mes.linhas.map((l, i) => ({ l, n: i + 2 })).filter(({ l }) => l[1].trim() && l[2].trim() && !l[9].trim());
-  if (!sem.length) return;
+  if (!sem.length || !viva()) return;
   await datar(ctx, mes.aba, sem.map(x => x.n));
   await ctx.sync();
   sem.forEach(({ l }) => l[9] = String(hojeExcel()));
 }
 
 let virada = ""; // último resultado da virada, para a tela cheia também mostrar
-let fila = Promise.resolve(); // uma leitura por vez: duas viradas juntas duplicariam trabalho
+// O Excel Online pode perder a conexão com a guia parada e deixar um pedido sem resposta.
+// Sem limite, esse pedido travaria tudo para sempre; com limite, o próximo Atualizar já tenta de novo.
+const comLimite = (promessa, ms, texto) => new Promise((ok, falha) => {
+  const relogio = setTimeout(() => falha(new Error(texto)), ms);
+  promessa.then(v => { clearTimeout(relogio); ok(v); }, e => { clearTimeout(relogio); falha(e); });
+});
+const SEM_RESPOSTA = "A planilha não respondeu. Clique em Atualizar de novo; se persistir, recarregue a guia do Excel (F5).";
+
+// Uma leitura por vez (duas viradas juntas duplicariam trabalho): pedidos que chegam durante uma
+// leitura aproveitam a mesma. Se ela passa de 4 s, está provavelmente presa: o próximo pedido
+// (o Atualizar) começa uma nova, e a antiga fica proibida de gravar (ver "viva").
+let leituraAtual = null, leituraDesde = 0, geracao = 0;
 function lerDados() {
-  const vez = fila.then(lerTudo);
-  fila = vez.catch(() => {});
-  return vez;
+  if (leituraAtual && Date.now() - leituraDesde < 4000) return leituraAtual;
+  const leitura = comLimite(lerTudo(++geracao), 25000, SEM_RESPOSTA);
+  leituraAtual = leitura;
+  leituraDesde = Date.now();
+  // registrado antes de qualquer quem chama, para só reaproveitar uma leitura ainda em andamento
+  const terminou = () => { if (leituraAtual === leitura) leituraAtual = null; };
+  leitura.then(terminou, terminou);
+  return leitura;
 }
 
-const lerTudo = () => Excel.run(async ctx => {
+const lerTudo = minha => Excel.run(async ctx => {
+  const viva = () => minha === geracao; // uma leitura substituída por outra não pode mais gravar
   let meses = await lerMeses(ctx);
   try {
-    const resultado = await levarPendentes(ctx, meses);
+    const resultado = await levarPendentes(ctx, meses, viva);
     if (resultado) {
       virada = resultado;
       meses = await lerMeses(ctx);
@@ -404,7 +425,7 @@ const lerTudo = () => Excel.run(async ctx => {
     virada = "Não consegui levar os pendentes para o mês atual: " + e.message;
   }
   try {
-    await datarSemData(ctx, meses);
+    await datarSemData(ctx, meses, viva);
   } catch (e) {
     // não impede a consulta; tenta de novo na próxima leitura
   }
@@ -924,6 +945,8 @@ function aplicar(d) {
 async function carregar() {
   try {
     aplicar(await ponte.ler());
+    // a leitura voltou a funcionar: some o aviso vermelho da falha anterior
+    if (/^Não consegui ler|não respondeu/.test($("aviso").textContent)) avisar("");
   } catch (e) {
     avisar("Não consegui ler a planilha: " + e.message, "erro");
   }
@@ -1071,13 +1094,20 @@ function ponteRemota() {
   let seq = 0;
   Office.context.ui.addHandlerAsync(Office.EventType.DialogParentMessageReceived, ev => {
     const { id, ok, erro } = JSON.parse(ev.message);
-    const [resolver, recusar] = espera.get(id);
+    const par = espera.get(id);
+    if (!par) return; // resposta que chegou depois do limite
     espera.delete(id);
-    erro ? recusar(new Error(erro)) : resolver(ok);
+    erro ? par[1](new Error(erro)) : par[0](ok);
   });
   const pedir = (acao, args) => new Promise((resolver, recusar) => {
-    espera.set(++seq, [resolver, recusar]);
-    Office.context.ui.messageParent(JSON.stringify({ id: seq, acao, args }));
+    const id = ++seq, leitura = acao === "ler";
+    // leitura: o painel desiste em 25 s e responde com erro; aqui é só a rede de segurança
+    const relogio = setTimeout(() => {
+      espera.delete(id);
+      recusar(new Error(leitura ? SEM_RESPOSTA : "A planilha não respondeu. Confira na planilha se a alteração foi gravada antes de repetir."));
+    }, leitura ? 35000 : 70000);
+    espera.set(id, [v => { clearTimeout(relogio); resolver(v); }, e => { clearTimeout(relogio); recusar(e); }]);
+    Office.context.ui.messageParent(JSON.stringify({ id, acao, args }));
   });
   return { ler: () => pedir("ler", []), gravar: (dados, original) => pedir("gravar", [dados, original]), finalizar: (r, idUnico) => pedir("finalizar", [r, idUnico]), fechamento: mes => pedir("fechamento", [mes]), excluir: r => pedir("excluir", [r]) };
 }
